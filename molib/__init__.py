@@ -1,10 +1,9 @@
 """
-multiobjective-optimization
-========
+molib
+=====
 
-multiobjecitve-optimization is a Python package for the creation, manipulation, and study of the
-structure, dynamics, and functions of multiobjective optimization problems.
-
+molib is a Python package of general exact and approximation methods for multiobjective
+optimization problems.
 """
 
 

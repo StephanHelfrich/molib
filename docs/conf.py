@@ -38,7 +38,6 @@ myst_enable_extensions = ["dollarmath", "amsmath", "colon_fence", "deflist"]
 myst_heading_anchors = 3
 
 # autodoc / numpydoc
-autodoc_mock_imports = ["gurobipy"]
 autodoc_member_order = "bysource"
 autodoc_default_options = {"members": True, "show-inheritance": True}
 numpydoc_show_class_members = False     # avoids duplicate member tables with autodoc
