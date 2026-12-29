@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from molib.core import solve
-from molib.problems import Traveling_Salesman_as_MST
+from molib.problems import TravelingSalesmanSpanningTree
 from molib.problems import knapsack as kp
 from molib.problems import traveling_salesman as tsp
 from molib.scalarizations import WeightedSum
@@ -39,11 +39,25 @@ def test_knapsack_generator_rejects_invalid_methods():
         kp.get_knapsack_instance(10, 2, method="conflicting")
 
 
+@pytest.mark.parametrize("M", [1000, 100, 7])
+def test_conflicting_knapsack_instances(M):
+    profits, weights, capacity = kp.get_knapsack_instance(5000, 3, bounds=(0, M), seed=0, method="conflicting")
+    f1, f2, f3 = profits.T
+    assert f1.min() == 0 and f1.max() == M
+    assert np.all((0 <= f2) & (f2 <= M - f1))
+    assert len(np.unique(f1 + f2)) > M // 2                     # f_2 is not determined by f_1
+    assert np.all(np.maximum(0.9 * M - f1 - f2, 0) - 1 < f3)
+    assert np.all(f3 <= np.minimum(1.1 * M - f1 - f2, M - f1))
+    assert 1 <= weights.min() and weights.max() == M
+    assert capacity == np.ceil(weights.sum() / 2)
+    assert np.corrcoef(f1, f2)[0, 1] < 0
+
+
 @pytest.mark.parametrize("seed", range(5))
 def test_minimum_spanning_tree(seed):
     C, _ = tsp.get_traveling_salesman_instance(12, 2, seed=seed)
     weights = np.array([0.3, 0.7])
     tree = nx.minimum_spanning_tree(nx.from_numpy_array(C @ weights))
-    result = solve(Traveling_Salesman_as_MST(C), WeightedSum(weights))
+    result = solve(TravelingSalesmanSpanningTree(C), WeightedSum(weights))
     assert len(result.image.solutions[0]) == 11
     assert np.isclose(result.value, tree.size(weight="weight"))
