@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint
 
-from molib.algorithms.approximations.approximate_convex_pareto_set import FPTOAA
+from molib.algorithms.approximations import approximate_outer_approximation
 from molib.algorithms.exact_methods import dichotomic_search, generic_upper_bound
 from molib.core import available_solvers, record_solves
 from molib.problems.milp import MILP
@@ -43,7 +43,7 @@ print([(info.scalarization.__name__, str(info.guarantee)) for info in available_
 # All nondominated images, the extreme supported ones, and a convex approximation set.
 results = {}
 for name, algorithm in [("nondominated", generic_upper_bound), ("extreme supported", dichotomic_search),
-                        ("1.1-convex approximation", lambda problem: FPTOAA(problem, 0.1))]:
+                        ("1.1-convex approximation", lambda problem: approximate_outer_approximation(problem, 0.1))]:
     with record_solves() as log:
         results[name] = np.array(sorted(tuple(y.tolist()) for y in algorithm(problem)))
     print(f"{name}: {len(results[name])} images, {log.nr_calls} scalarizations")

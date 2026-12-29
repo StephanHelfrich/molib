@@ -5,14 +5,14 @@ import numpy as np
 import pytest
 from scipy.optimize import Bounds, LinearConstraint
 
-from molib.algorithms.approximations.approximate_convex_pareto_set import DandY, FPTOAA, GridFPTAA, approximate_dichotomy
-from molib.algorithms.approximations.approximate_pareto_set import Papadimitriou_and_Yannakakis
+from molib.algorithms.approximations import (approximate_dichotomy, approximate_outer_approximation,
+                                             diakonikolas_yannakakis, grid_approximation, papadimitriou_yannakakis)
 from molib.algorithms.exact_methods import (dichotomic_search, dual_outer_approximation,
                                             dual_outer_approximation_double_description, generic_upper_bound)
 from molib.core import EXACT, available_solvers, solve
 from molib.core.quality_indicators import get_epsilon_convex_indicator, get_epsilon_indicator
 from molib.problems import knapsack as kp
-from molib.problems.image_set import ImageSet_withLexWS
+from molib.problems.image_set import ImageSetExact
 from molib.problems.milp import MILP
 from molib.scalarizations import EpsilonConstraint, Gap, WeightedSum, WeightedTchebycheff
 
@@ -45,7 +45,7 @@ OBJECTIVES = pytest.mark.parametrize("p", [2, 3])
 @OBJECTIVES
 def test_solvers_match_enumeration(sense, p):
     problem, Y = integer_program(p, sense, seed=1)
-    reference = ImageSet_withLexWS(Y, sense)
+    reference = ImageSetExact(Y, sense)
     assert all(info.guarantee == EXACT for info in available_solvers(problem))
     N = nondominated_set(Y, sense)
 
@@ -89,16 +89,16 @@ def test_exact_algorithms(sense, p, seed):
 @SENSES
 def test_approximation_algorithms(sense):
     problem, Y = integer_program(2, sense, seed=0)
-    for algorithm in (approximate_dichotomy, DandY, GridFPTAA, FPTOAA):
+    for algorithm in (approximate_dichotomy, diakonikolas_yannakakis, grid_approximation, approximate_outer_approximation):
         assert get_epsilon_convex_indicator(algorithm(problem, 0.5), Y, sense) <= 1.5 + 1e-9
-    assert get_epsilon_indicator(Papadimitriou_and_Yannakakis(problem, 0.5), Y, sense) <= 1.5 + 1e-9
+    assert get_epsilon_indicator(papadimitriou_yannakakis(problem, 0.5), Y, sense) <= 1.5 + 1e-9
 
 
 def test_knapsack_as_milp():
     profits, weights, capacity = kp.get_knapsack_instance(15, 2, seed=0)
     problem = MILP(profits.T, LinearConstraint(weights, -np.inf, capacity), Bounds(0, 1), integrality=1, type="max",
                    LB=0, UB=profits.sum())
-    assert as_tuples(dichotomic_search(problem)) == as_tuples(dichotomic_search(kp.Knapsack_Exact(profits, weights, capacity)))
+    assert as_tuples(dichotomic_search(problem)) == as_tuples(dichotomic_search(kp.KnapsackExact(profits, weights, capacity)))
 
 
 def test_continuous_and_mixed_integer_program():
@@ -124,4 +124,4 @@ def test_infeasible_unbounded_and_invalid():
     with pytest.raises(ValueError, match="columns"):
         MILP(np.eye(2), LinearConstraint([[1, 1, 1]], 0, 1))
     with pytest.raises(ValueError, match="positive lower bound"):
-        FPTOAA(MILP(np.eye(2), bounds=Bounds(0, 1)), 0.5)
+        approximate_outer_approximation(MILP(np.eye(2), bounds=Bounds(0, 1)), 0.5)

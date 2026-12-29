@@ -12,14 +12,14 @@ import numpy as np
 
 from molib.algorithms.exact_methods import generic_upper_bound
 from molib.core import record_solves
-from molib.problems.image_set import ImageSet_withLexWS
+from molib.problems.image_set import ImageSetExact
 
 # images with conflicting objectives: f_2 decreases with f_1 up to noise
 rng = np.random.default_rng(4)
 f1 = rng.integers(1, 100, size=300)
 f2 = np.clip(110 - f1 + rng.integers(0, 40, size=300), 1, None)
 Y = np.column_stack([f1, f2]).astype(float)
-problem = ImageSet_withLexWS(Y)
+problem = ImageSetExact(Y)
 LB, UB = Y.min(axis=0), Y.max(axis=0)
 
 # %%

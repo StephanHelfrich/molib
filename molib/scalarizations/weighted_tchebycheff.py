@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """(Augmented) weighted Tchebycheff scalarization."""
 import numpy as np
 

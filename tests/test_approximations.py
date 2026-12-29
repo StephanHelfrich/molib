@@ -2,14 +2,13 @@
 import numpy as np
 import pytest
 
-from molib.algorithms.approximations.approximate_convex_pareto_set import (DandY, FPTOAA, GridFPTAA,
-                                                                           approximate_dichotomy)
-from molib.algorithms.approximations.approximate_pareto_set import Papadimitriou_and_Yannakakis
+from molib.algorithms.approximations import (approximate_dichotomy, approximate_outer_approximation,
+                                             diakonikolas_yannakakis, grid_approximation, papadimitriou_yannakakis)
 from molib.core import (Guarantee, GuaranteeNotSatisfiedError, Image, Problem, UnsupportedScalarizationError,
                         implements, record_solves, solve)
 from molib.core.quality_indicators import get_epsilon_convex_indicator, get_epsilon_indicator
 from molib.problems import knapsack as kp, traveling_salesman as tsp
-from molib.problems.image_set import ImageSet, ImageSet_withLexWS
+from molib.problems.image_set import ImageSet, ImageSetExact
 from molib.scalarizations import Gap, WeightedSum
 
 from helpers import nondominated_set, random_images
@@ -17,7 +16,7 @@ from helpers import nondominated_set, random_images
 
 def image_set(Y, sense, alpha, seed=0):
     np.random.seed(seed)        # ImageSet returns a random image within the factor alpha
-    return ImageSet_withLexWS(Y, sense) if alpha == 1 else ImageSet(Y, sense, alpha)
+    return ImageSetExact(Y, sense) if alpha == 1 else ImageSet(Y, sense, alpha)
 
 
 def assert_convex_approximation(result, Y, sense, factor):
@@ -44,15 +43,15 @@ def test_approximate_dichotomy_large_epsilon(sense):
 @pytest.mark.parametrize("p", [2, 3])
 @pytest.mark.parametrize("alpha", [1, 2, 3])
 @pytest.mark.parametrize("seed", range(5))
-def test_fptoaa_with_tight_bounds(sense, p, alpha, seed):
+def test_approximate_outer_approximation_with_tight_bounds(sense, p, alpha, seed):
     # ImageSet sets UB to the largest entry of Y
     Y = random_images(30, p, seed)
-    result = FPTOAA(image_set(Y, sense, alpha), 0.25)
+    result = approximate_outer_approximation(image_set(Y, sense, alpha), 0.25)
     assert_convex_approximation(result, Y, sense, 1.25 * alpha)
 
 
 @pytest.mark.parametrize("sense", ["min", "max"])
-@pytest.mark.parametrize("algorithm", [GridFPTAA, DandY])
+@pytest.mark.parametrize("algorithm", [grid_approximation, diakonikolas_yannakakis])
 def test_grid_algorithms(algorithm, sense):
     Y = random_images(30, 2, seed=2, high=10)
     assert_convex_approximation(algorithm(image_set(Y, sense, 2), 0.5), Y, sense, 3)
@@ -61,15 +60,15 @@ def test_grid_algorithms(algorithm, sense):
 @pytest.mark.parametrize("sense", ["min", "max"])
 @pytest.mark.parametrize("p, epsilon", [(2, 0.1), (2, 0.5), (3, 1)])
 @pytest.mark.parametrize("alpha", [1, 2])
-def test_dandy(sense, p, epsilon, alpha):
+def test_diakonikolas_yannakakis(sense, p, epsilon, alpha):
     # log-uniform images, such that the entries of an image have different magnitudes
     Y = np.floor(1000 ** np.random.default_rng(p).random((25, p)))
-    result = DandY(image_set(Y, sense, alpha), epsilon)
+    result = diakonikolas_yannakakis(image_set(Y, sense, alpha), epsilon)
     assert_convex_approximation(result, Y, sense, (1 + epsilon) * alpha)
 
 
-def test_dandy_number_of_weights_is_logarithmic_in_the_bounds():
-    class CountingImageSet(ImageSet_withLexWS):
+def test_diakonikolas_yannakakis_number_of_weights_is_logarithmic_in_the_bounds():
+    class CountingImageSet(ImageSetExact):
         calls = 0
 
         @implements(WeightedSum)
@@ -80,26 +79,26 @@ def test_dandy_number_of_weights_is_logarithmic_in_the_bounds():
     calls = []
     for UB in (2.0**10, 2.0**20):
         problem = CountingImageSet(np.array([[1.0, UB], [UB, 1.0]]))
-        assert len(DandY(problem, 0.5)) == 2
+        assert len(diakonikolas_yannakakis(problem, 0.5)) == 2
         calls.append(problem.calls)
     assert calls[1] <= 2 * calls[0] < 200
     with pytest.raises(ValueError):
-        DandY(problem, 0)
+        diakonikolas_yannakakis(problem, 0)
 
 
 def test_knapsack_and_traveling_salesman():
     profits, weights, capacity = kp.get_knapsack_instance(10, 2, seed=0)
-    exact = FPTOAA(kp.Knapsack_Exact(profits, weights, capacity), 0.1)
-    greedy = kp.Knapsack_Greedy(profits, weights, capacity)
-    for algorithm in (FPTOAA, approximate_dichotomy):
+    exact = approximate_outer_approximation(kp.KnapsackExact(profits, weights, capacity), 0.1)
+    greedy = kp.KnapsackGreedy(profits, weights, capacity)
+    for algorithm in (approximate_outer_approximation, approximate_dichotomy):
         # exact is a 1.1-convex approximation set, greedy a 2 * 1.1-convex approximation set
         assert get_epsilon_convex_indicator(algorithm(greedy, 0.1), exact, "max") <= 2.2 + 1e-9
 
     C, _ = tsp.get_traveling_salesman_instance(7, 2, seed=0)
-    lower_bound = FPTOAA(tsp.Traveling_Salesman_as_MST(C), 0.1)
-    for problem in (tsp.TravelingSalesman_DoubleTree(C), tsp.TravelingSalesman_refinedDoubleTree(C),
-                    tsp.TravelingSalesman_Christofides(C)):
-        tours = FPTOAA(problem, 0.1)
+    lower_bound = approximate_outer_approximation(tsp.TravelingSalesmanSpanningTree(C), 0.1)
+    for problem in (tsp.TravelingSalesmanDoubleTree(C), tsp.TravelingSalesmanRefinedDoubleTree(C),
+                    tsp.TravelingSalesmanChristofides(C)):
+        tours = approximate_outer_approximation(problem, 0.1)
         assert all(sorted(y.solutions[0][:-1]) == list(range(7)) for y in tours)
         # double tree tours cost at most twice the minimum spanning tree, Christofides less
         assert get_epsilon_convex_indicator(tours, lower_bound, "min") <= 2.2 + 1e-9
@@ -112,7 +111,7 @@ def test_knapsack_and_traveling_salesman():
 def test_papadimitriou_yannakakis(sense, p, seed):
     Y = random_images(30, p, seed)
     N = nondominated_set(Y, sense)
-    result = Papadimitriou_and_Yannakakis(ImageSet_withLexWS(Y, sense), 0.25)
+    result = papadimitriou_yannakakis(ImageSetExact(Y, sense), 0.25)
     assert get_epsilon_indicator(result, N, sense) <= 1.25 + 1e-9
 
 
@@ -120,23 +119,24 @@ def test_papadimitriou_yannakakis(sense, p, seed):
 def test_papadimitriou_yannakakis_attains_bounds(sense):
     # the grid has to cover LB and UB in every objective
     Y = np.array([[1.0, 100.0], [100.0, 1.0]])
-    assert len(Papadimitriou_and_Yannakakis(ImageSet_withLexWS(Y, sense), 0.5)) == 2
+    assert len(papadimitriou_yannakakis(ImageSetExact(Y, sense), 0.5)) == 2
     single = np.array([[5.0, 5.0]])
-    assert len(Papadimitriou_and_Yannakakis(ImageSet_withLexWS(single, sense), 0.5)) == 1
+    assert len(papadimitriou_yannakakis(ImageSetExact(single, sense), 0.5)) == 1
 
 
 def test_gap_of_image_set():
     Y = np.array([[1.0, 4.0], [2.0, 2.0], [2.0, 3.0]])
-    problem = ImageSet_withLexWS(Y, "min")
+    problem = ImageSetExact(Y, "min")
     assert solve(problem, Gap([2, 3])).image.tolist() == [2, 2]
     assert not solve(problem, Gap([1, 3])).found
-    problem = ImageSet_withLexWS(Y, "max")
+    problem = ImageSetExact(Y, "max")
     assert solve(problem, Gap([2, 2])).image.tolist() == [2, 3]
     assert not solve(problem, Gap([2, 4])).found
 
 
 # ---------------------------------------------------------------------- selection of the solver
-CONVEX_ALGORITHMS = [approximate_dichotomy, DandY, GridFPTAA, FPTOAA]
+CONVEX_ALGORITHMS = [approximate_dichotomy, diakonikolas_yannakakis,
+                     grid_approximation, approximate_outer_approximation]
 
 
 class ProblemWithoutSolver(Problem):
@@ -177,4 +177,4 @@ def test_missing_solver_or_guarantee_raises(algorithm):
 
 def test_missing_gap_solver_raises():
     with pytest.raises(UnsupportedScalarizationError, match="no solver for Gap"):
-        Papadimitriou_and_Yannakakis(RegisteredProblem(random_images(5, 2, seed=0)), 0.5)
+        papadimitriou_yannakakis(RegisteredProblem(random_images(5, 2, seed=0)), 0.5)

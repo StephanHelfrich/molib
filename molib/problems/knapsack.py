@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+"""Knapsack problem with exact and approximate weighted sum algorithms."""
 from molib.core.guarantees import Guarantee
 from molib.core.image import Image
 from molib.core.problem import Problem
@@ -19,12 +19,12 @@ class Knapsack(Problem):
 
         self.items = [ (i,weights[i],profits[i,:]) for i in range(len(weights)) ]
         self.capacity = capacity
-        
+
         self.LB = np.min(profits[profits > 0])
         self.UB = len(self.items) * np.max(profits[profits > 0])
 
 
-class Knapsack_Exact(Knapsack):
+class KnapsackExact(Knapsack):
     """Exact weighted sum algorithm by dynamic programming over the capacity.
 
     Among all optimal solutions of the weighted sum scalarization, a solution whose image is
@@ -37,7 +37,7 @@ class Knapsack_Exact(Knapsack):
 
         self._weights = np.asarray(weights)
         if not np.all(np.equal(np.mod(self._weights, 1), 0)) or int(capacity) != capacity:
-            raise ValueError("Knapsack_Exact requires integer item weights and capacity")
+            raise ValueError("KnapsackExact requires integer item weights and capacity")
         self._weights = self._weights.astype(int)
         self._profits = np.asarray(profits, dtype=float)
 
@@ -84,17 +84,16 @@ class Knapsack_Exact(Knapsack):
         return greater
 
 
-
-class Knapsack_Greedy(Knapsack):
+class KnapsackGreedy(Knapsack):
     """2-approximate weighted sum algorithm: better one of the greedy solution and the best single item."""
 
     @implements(WeightedSum, guarantee=Guarantee.multiplicative(2))
     def _solve_weighted_sum(self, s: WeightedSum) -> Image:
         weights = s.weights.tolist()
 
-        # sort items in decreasing efficiency (item_profit * weights) / item_weight, lexicographic: efficency, then profit vector
+        # sort items in decreasing efficiency (item_profit * weights) / item_weight, lexicographic: efficiency, then profit vector
         items = sorted(self.items, key = lambda item: (sum(item[2][dim] * weights[dim] for dim in range(self.nr_obj)) / item[1] , item[2].tolist()), reverse = True)
-        
+
         # add items according to order until capacity is exhausted
         opt_sol = []
         image = [0 for _ in range(self.nr_obj)]
@@ -117,41 +116,48 @@ class Knapsack_Greedy(Knapsack):
         if sum(best_item[2][dim] * weights[dim] for dim in range(self.nr_obj) ) > sum(image[dim] * weights[dim] for dim in range(self.nr_obj) ):
             opt_sol = [best_item[0]]
             image = best_item[2]
-        
+
         image = Image(np.array(image),solution=sorted(opt_sol))
         return image
 
-def get_knapsack_instance(nr_items: int, nr_obj:int, bounds = [0,1000],seed = None, method = 'uniform'):
-    np.random.seed(seed)
+def get_knapsack_instance(nr_items: int, nr_obj:int, bounds = (0,1000), seed = None, method = 'uniform'):
+    '''
+    generates a random knapsack instance with nr_items items and nr_obj objectives.
 
+    method: 'uniform':     independent profits, drawn from {bounds[0], ..., bounds[1]}
+            'conflicting': negatively correlated profits for three objectives. With M = bounds[1], f_1 is drawn from
+                           {bounds[0], ..., M}, f_2 from {0, ..., M - f_1}, and f_3 from
+                           {max(0.9 M - f_1 - f_2, 0), ..., min(1.1 M - f_1 - f_2, M - f_1)}.
+
+    The weights are drawn from {max(bounds[0], 1), ..., bounds[1]}, and the capacity is half of the total weight,
+    rounded up. See Bazgan, Hugot and Vanderpooten (2009), "Implementing an Efficient FPTAS for the 0-1
+    Multi-objective Knapsack Problem", EJOR 198(1), pp. 47-56.
+
+    returns profits as np.ndarray of shape nr_items x nr_obj, weights as np.ndarray of shape nr_items, and the capacity
+    '''
+    if method not in ('uniform', 'conflicting'):
+        raise ValueError(f"method must be 'uniform' or 'conflicting', got {method!r}")
+    if method == 'conflicting' and nr_obj != 3:
+        raise ValueError(f"method 'conflicting' requires three objectives, got {nr_obj}")
+
+    rng = np.random.RandomState(seed)
+    M = bounds[1]
 
     if method == 'uniform':
-        profits = np.random.randint(bounds[0],bounds[1],size= [nr_items,nr_obj])
-        weights = np.random.randint(max(bounds[0],1),bounds[1],size= nr_items)
-        capacity= int(np.sum(weights)/2)
-
-        return profits, weights, capacity
-
-    elif method == 'conflicting' and nr_obj == 3:
-        profit1 = np.random.randint(bounds[0],bounds[1],size= [nr_items])
-        profit2 = bounds[1] - profit1
-        profit3 = []
-        for item in range(len(profit1)):
-            lb = max(int(0.9*bounds[1]) - int(0.1*bounds[1]) - profit1[item] - profit2[item] , 0)
-            ub = min(int(1.1*bounds[1]) - profit1[item] - profit2[item], bounds[1] + 1 - profit1[item])
-            if lb > ub:
-                ub = lb
-            profit3.append(np.random.randint(lb,ub))
-        profit3 = np.array(profit3)
-
-
-        profits = np.column_stack([profit1,profit2,profit3])
-        weights = np.random.randint(max(bounds[0],1),bounds[1],size= nr_items)
-        capacity= int(np.sum(weights)/2)
-        return profits, weights, capacity
+        profits = rng.randint(bounds[0], M + 1, size=[nr_items, nr_obj])
     else:
-        print('Method for', nr_obj, 'funtions not implemented.')
-        return 
+        profit1 = rng.randint(bounds[0], M + 1, size=nr_items)
+        profit2 = rng.randint(0, M - profit1 + 1)
+        total = profit1 + profit2
+        lb = np.maximum(9 * M // 10 - total, 0)
+        ub = np.minimum(11 * M // 10 - total, M - profit1)
+        profit3 = rng.randint(lb, ub + 1)
+        profits = np.column_stack([profit1, profit2, profit3])
+
+    weights = rng.randint(max(bounds[0], 1), M + 1, size=nr_items)
+    capacity = (int(np.sum(weights)) + 1) // 2
+    return profits, weights, capacity
+
 
 def read_knapsack_instance(path: str):
     profits = ""

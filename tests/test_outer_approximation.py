@@ -3,7 +3,7 @@ import pytest
 
 from molib.algorithms.exact_methods import (dichotomic_search, dual_outer_approximation,
                                               dual_outer_approximation_double_description)
-from molib.problems.image_set import ImageSet_withLexWS
+from molib.problems.image_set import ImageSetExact
 
 from helpers import as_tuples, nondominated_set, random_images
 
@@ -26,17 +26,17 @@ def weighted_sum_optimality_violations(result, Y, sense="min", nr_weights=500, s
 def test_dual_outer_approximation_min(p, seed):
     # images below 100: the former interior point f(x,w) - 100 made qhull fail here
     Y = random_images(50, p, seed)
-    result = dual_outer_approximation(ImageSet_withLexWS(Y))
+    result = dual_outer_approximation(ImageSetExact(Y))
     assert as_tuples(result) <= nondominated_set(Y)
     assert weighted_sum_optimality_violations(result, Y) == 0
     if p == 2:
-        assert as_tuples(result) == as_tuples(dichotomic_search(ImageSet_withLexWS(Y)))
+        assert as_tuples(result) == as_tuples(dichotomic_search(ImageSetExact(Y)))
 
 
 @pytest.mark.parametrize("p", [2, 3])
 def test_dual_outer_approximation_max(p):
     Y = random_images(50, p, seed=11)
-    result = dual_outer_approximation(ImageSet_withLexWS(Y, type="max"))
+    result = dual_outer_approximation(ImageSetExact(Y, type="max"))
     assert as_tuples(result) <= nondominated_set(Y, "max")
     assert weighted_sum_optimality_violations(result, Y, sense="max") == 0
 
@@ -46,7 +46,7 @@ def test_dual_outer_approximation_max(p):
 @pytest.mark.parametrize("seed", range(5))
 def test_double_description_agrees(sense, p, seed):
     Y = random_images(40, p, seed)
-    problem = ImageSet_withLexWS(Y, type=sense)
+    problem = ImageSetExact(Y, type=sense)
     result = dual_outer_approximation_double_description(problem)
     assert weighted_sum_optimality_violations(result, Y, sense) == 0
     assert as_tuples(result) == as_tuples(dual_outer_approximation(problem))
@@ -56,4 +56,4 @@ def test_double_description_agrees(sense, p, seed):
 def test_max_with_first_value_equal_to_upper_bound(algorithm):
     # the first image attains UB in all objectives, so {v <= UB} would have no interior point
     Y = np.array([[9.0, 9.0], [3.0, 4.0]])
-    assert as_tuples(algorithm(ImageSet_withLexWS(Y, type="max"))) == {(9.0, 9.0)}
+    assert as_tuples(algorithm(ImageSetExact(Y, type="max"))) == {(9.0, 9.0)}

@@ -1,6 +1,5 @@
-# -*- coding: utf-8 -*-
 import numpy as np
-from .image import *
+
 
 class Problem:
     """Base class of all multiobjective optimization problems.
@@ -14,18 +13,12 @@ class Problem:
         Parameters
         ----------
         type:   str
-            "min" or "max: it is assumed that all objectives are of the same type
+            "min" or "max"; it is assumed that all objectives are of the same type
         nr_obj:  int
             number of objectives
         '''
         self.type = type
         self.nr_obj = nr_obj
-
-        self._ideal_point, self._nadir_point = None, None # np.array(), np.array()
-
-        
-    def print(self):
-        print() 
 
     def get_bounds(self):
         """Return (LB, UB) as vectors of length nr_obj, or raise if they are not set."""

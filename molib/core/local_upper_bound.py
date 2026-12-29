@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 r"""
 =====================================
 Local upper bounds and search regions
@@ -204,8 +203,8 @@ class LocalUpperBoundSet:
         non_verified = [u for u in self.upper_bounds if not u.verified]
         if not non_verified:
             return None
-        key = lambda u: u.measure
-        return max(non_verified, key=key) if largest_first else min(non_verified, key=key)
+        select = max if largest_first else min
+        return select(non_verified, key=lambda u: u.measure)
 
     def in_search_region(self, y) -> bool:
         """True iff y lies in the search region, i.e., y < u for some local upper bound u."""

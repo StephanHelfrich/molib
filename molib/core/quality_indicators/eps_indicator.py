@@ -1,11 +1,10 @@
-# -*- coding: utf-8 -*-
 """
 =======================================================
-Epsilon Indicator for Multiobjective Approxiamtion Sets 
+Epsilon Indicator for Multiobjective Approximation Sets 
 =======================================================
 
 Implementation of the epsilon indicator as a quality indicator for 
-multiobjective approximations sets.
+multiobjective approximation sets.
 
 For further information, see 
 E. Zitzler, L. Thiele, M. Laumanns, C.M. Fonseca, V.G. da Fonseca, 
@@ -13,28 +12,28 @@ Performance assessment of multiobjective optimizers: an analysis and review,
 IEEE Transactions on Evolutionary Computation, 7(2), 117-132, 2003.
 """
 from molib.core.image import Image
-from typing import List,Set
+from typing import Set
 
 def get_epsilon_indicator(images: Set[Image], Y_N: Set[Image], type: str) -> float:
     ''' epsilon indicator
 
-    Determine the epsilon indicator of a sets of images to a reference set that contains all nondomianted images.
+    Determine the epsilon indicator of a set of images to a reference set that contains all nondominated images.
         
     Parameters
     ----------
-    images : Set[Image] of List[Image]
+    images : Set[Image] or List[Image]
         Images of approximation set
         
     Y_N : Set[Image] or List[Image]
-        reference set that that contains all nondomianted images
+        reference set that contains all nondominated images
     
-    type : str (either "min" of "max")
+    type : str (either "min" or "max")
         string that specifies if the epsilon indicator should be determined for a minimization problem ("min") or a maximization problem ("max")
 
     Returns
     -------
     float
-        epsilon indicator of the approxiamtion set. I.e., smallest '\alpha' such that the set 'images' constitutes an 'alpha'-approxiamtion set.
+        epsilon indicator of the approximation set. I.e., smallest '\alpha' such that the set 'images' constitutes an 'alpha'-approximation set.
 
     '''  
     solutions = list(images)

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Epsilon-constraint scalarization."""
 import numpy as np
 

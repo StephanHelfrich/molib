@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 =========================================================================
 General Approximation Methods to obtain multiobjective approximation sets
@@ -10,7 +9,7 @@ seek to find a set of solutions that, for each possible image, contains a soluti
 whose image is component-wise at least as good up to a multiplicative factor.
 
 For further information, see 
-Hezel, Thielen, Ruzika. "Approximation Methods for Multiobjective Optimization Problems: A Survey"
+Herzel, Ruzika, Thielen. "Approximation Methods for Multiobjective Optimization Problems: A Survey"
 """
 from typing import Set
 import itertools
@@ -21,7 +20,7 @@ from molib.core.problem import Problem
 from molib.core.solve import multiplicative_factor, solve
 from molib.scalarizations import Gap
 
-def Papadimitriou_and_Yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
+def papadimitriou_yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
     """General Approximation Algorithm of Papadimitriou and Yannakakis
 
     Obtain a multiobjective approximation set by the General Approximation Algorithm of Papadimitriou and Yannakakis presented in [1]_.
@@ -29,7 +28,7 @@ def Papadimitriou_and_Yannakakis(problem: Problem, epsilon: float) -> Set[Image]
     Parameters
     ----------
     problem : Problem
-        The instance of the problem for the approxiamtion set should be calculated. It is required that the problem provides
+        The instance of the problem for the approximation set should be calculated. It is required that the problem provides
         a solver for ``Gap`` with an exact or multiplicative guarantee alpha (see ``molib.core.solve``).
 
     epsilon : float
@@ -39,7 +38,7 @@ def Papadimitriou_and_Yannakakis(problem: Problem, epsilon: float) -> Set[Image]
     Returns
     -------
     Set[Image]
-        Set of images (with solutions) that constitutes a multiobjcective '(1 + epsilon) * alpha'-approximation set.
+        Set of images (with solutions) that constitutes a multiobjective '(1 + epsilon) * alpha'-approximation set.
 
     Notes
     -----
@@ -58,7 +57,7 @@ def Papadimitriou_and_Yannakakis(problem: Problem, epsilon: float) -> Set[Image]
     References
     ----------
     .. [1] Papadimitriou, C. & Yannakakis, M. "On the Approximability of Trade-offs and Optimal Access of Web Sources."
-    Proceedings of the 41st Annual IEEE Symposium on the Foundations of Computer Science (FOCS), IEEE, 2000, 86-92
+       Proceedings of the 41st Annual IEEE Symposium on the Foundations of Computer Science (FOCS), IEEE, 2000, 86-92
     """
 
     multiplicative_factor(problem, Gap)     # raises an error if there is no suitable solver

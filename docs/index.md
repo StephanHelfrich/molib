@@ -8,11 +8,11 @@ as it provides solvers for the scalarizations that the algorithm requires.
 
 ```python
 import numpy as np
-from molib.problems.image_set import ImageSet_withLexWS
+from molib.problems.image_set import ImageSetExact
 from molib.algorithms.exact_methods import generic_upper_bound
 
 Y = np.random.default_rng(0).integers(1, 100, size=(60, 3)).astype(float)
-problem = ImageSet_withLexWS(Y)            # explicitly given images, minimization
+problem = ImageSetExact(Y)            # explicitly given images, minimization
 nondominated = generic_upper_bound(problem)
 ```
 

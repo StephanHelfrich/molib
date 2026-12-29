@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Base class of all scalarizations."""
 from abc import ABC, abstractmethod
 from typing import Optional

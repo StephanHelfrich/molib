@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Weighted sum scalarization."""
 import numpy as np
 

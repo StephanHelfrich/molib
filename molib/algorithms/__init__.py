@@ -1,3 +1,4 @@
-# -*- coding: utf-8 -*-
-from  molib.algorithms import approximations
-from  molib.algorithms import exact_methods
+"""General exact and approximation methods, which access a problem only through scalarizations."""
+from . import approximations, exact_methods
+
+__all__ = ["approximations", "exact_methods"]

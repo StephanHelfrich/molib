@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Gap problem of Papadimitriou and Yannakakis."""
 import numpy as np
 

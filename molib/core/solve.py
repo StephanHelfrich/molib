@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 ==========================
 Solving scalarizations
@@ -20,7 +19,6 @@ Algorithms check at the start whether the problem provides a suitable solver, se
 """
 import contextlib
 import contextvars
-import math
 import time
 import warnings
 from dataclasses import dataclass, field

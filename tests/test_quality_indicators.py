@@ -1,5 +1,3 @@
-import warnings
-
 import numpy as np
 import pytest
 
@@ -7,7 +5,7 @@ from molib.algorithms.exact_methods import dual_outer_approximation
 from molib.core.linear_programming import max_last_coordinate_in_hull
 from molib.core.quality_indicators import (get_epsilon_convex_indicator,
                                            get_epsilon_convex_indicator_with_nondominated_set, get_epsilon_indicator)
-from molib.problems.image_set import ImageSet_withLexWS
+from molib.problems.image_set import ImageSetExact
 
 from helpers import nondominated_set, random_images
 
@@ -15,7 +13,7 @@ from helpers import nondominated_set, random_images
 def reference_sets(seed, p, sense):
     Y = random_images(40, p, seed)
     N = np.array(sorted(nondominated_set(Y, sense)))
-    ESN = np.array([np.asarray(y) for y in dual_outer_approximation(ImageSet_withLexWS(Y, type=sense))])
+    ESN = np.array([np.asarray(y) for y in dual_outer_approximation(ImageSetExact(Y, type=sense))])
     return N, ESN
 
 
@@ -45,11 +43,7 @@ def test_exact_methods_agree_and_bound_grid(sense, p, seed):
     assert np.isclose(get_epsilon_convex_indicator_with_nondominated_set(N, N, sense), 1)
 
 
-def test_gurobi_method_is_deprecated_alias():
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        value = get_epsilon_convex_indicator([[2, 2]], [[1, 3], [3, 1]], "min", method="gurobi")
-    assert np.isclose(value, 2) and caught[0].category is DeprecationWarning
+def test_unknown_method_is_rejected():
     with pytest.raises(ValueError):
         get_epsilon_convex_indicator([[2, 2]], [[1, 3]], "min", method="xyz")
 

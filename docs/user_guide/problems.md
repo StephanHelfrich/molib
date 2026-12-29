@@ -16,12 +16,12 @@ additional attribute `solutions`.
 
 | Class | Sense | Solvers | Guarantee of the weighted sum |
 |---|---|---|---|
-| {class}`~molib.problems.image_set.ImageSet_withLexWS` | min or max | weighted sum, weighted Tchebycheff, epsilon-constraint, gap (enumeration) | exact |
+| {class}`~molib.problems.image_set.ImageSetExact` | min or max | weighted sum, weighted Tchebycheff, epsilon-constraint, gap (enumeration) | exact |
 | {class}`~molib.problems.image_set.ImageSet` | min or max | as above, but a random image within the factor `solution_quality_weighted_sum` for the weighted sum | multiplicative (default 2) |
-| {class}`~molib.problems.knapsack.Knapsack_Exact` | max | weighted sum (dynamic programming) | exact |
-| {class}`~molib.problems.knapsack.Knapsack_Greedy` | max | weighted sum (greedy) | multiplicative(2) |
+| {class}`~molib.problems.knapsack.KnapsackExact` | max | weighted sum (dynamic programming) | exact |
+| {class}`~molib.problems.knapsack.KnapsackGreedy` | max | weighted sum (greedy) | multiplicative(2) |
 | {class}`~molib.problems.milp.MILP` | min or max | weighted sum, weighted Tchebycheff, epsilon-constraint, gap (HiGHS) | exact |
-| `TravelingSalesman_*` | min | weighted sum (double tree, Christofides, ...) | depends on the class |
+| `TravelingSalesman*` | min | weighted sum (double tree, Christofides, ...) | depends on the class |
 
 The image set problems are mainly intended for experiments and tests: they solve every
 scalarization by enumeration, so results can be compared with brute force.
@@ -31,7 +31,7 @@ import numpy as np
 from molib.problems import knapsack as kp
 
 profits, weights, capacity = kp.get_knapsack_instance(30, 2, seed=0)
-problem = kp.Knapsack_Exact(profits, weights, capacity)
+problem = kp.KnapsackExact(profits, weights, capacity)
 ```
 
 ## General mixed-integer linear programs

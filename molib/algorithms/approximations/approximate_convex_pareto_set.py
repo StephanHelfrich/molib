@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 =================================================================
 General Approximation Methods to obtain convex approximation sets
@@ -9,7 +8,7 @@ under mild assumptions. Given a multiobjective optimization problem, these metho
 seek to find a set of solutions that, for each possible image, contains some convex 
 combination of finitely many images of solutions that is component-wise at least as 
 good up to a multiplicative factor. In case of multiobjective minimization and maximization problems, 
-convex approxiamtion sets are equivalent to sets that contain, for each possible 
+convex approximation sets are equivalent to sets that contain, for each possible 
 weighted sum scalarization, a solution that is approximately optimal.
 
 For further information, see
@@ -27,7 +26,6 @@ from molib.core.solve import multiplicative_factor, solve
 from molib.scalarizations import WeightedSum
 
 
-## VARIABLES
 TOL = 1e-6
 
 
@@ -45,7 +43,7 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
         provides a solver for ``WeightedSum`` with an exact or multiplicative guarantee alpha (see ``molib.core.solve``).
 
     epsilon : float
-        Indicates the additional loss on the guaranteed convex approximtion factor. Required to be greater than 1.
+        Indicates the additional loss on the guaranteed convex approximation factor. Required to be greater than 0.
 
 
     Returns
@@ -70,7 +68,7 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
     alpha = multiplicative_factor(problem, WeightedSum)
     LB, UB = problem.get_positive_bounds()
 
-    assert problem.nr_obj == 2, f"number of objectives of the problem is not equal to 2."
+    assert problem.nr_obj == 2, "number of objectives of the problem is not equal to 2."
 
 
     def mu(image_l, image_r):
@@ -124,7 +122,7 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
     return convexParetoSet
 
 
-def DandY(problem: Problem, epsilon: float) -> Set[Image]:
+def diakonikolas_yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
     """General Approximation Algorithm of Diakonikolas and Yannakakis
 
     Obtain a multiobjective convex approximation set by the General Convex Approximation Algorithm of Diakonikolas and Yannakakis [1]_, [2]_.
@@ -140,13 +138,13 @@ def DandY(problem: Problem, epsilon: float) -> Set[Image]:
         provides a solver for ``WeightedSum`` with an exact or multiplicative guarantee alpha (see ``molib.core.solve``).
 
     epsilon : float
-        Indicates the additional loss on the guaranteed convex approximtion factor.
+        Indicates the additional loss on the guaranteed convex approximation factor.
 
 
     Returns
     -------
     set
-        Set of images (with solutions) that constitutes a multiobjcetive '(1 + epsilon) * alpha'-convex approximation set.
+        Set of images (with solutions) that constitutes a multiobjective '(1 + epsilon) * alpha'-convex approximation set.
 
 
     Raises
@@ -212,7 +210,7 @@ def DandY(problem: Problem, epsilon: float) -> Set[Image]:
 
 
 
-def GridFPTAA(problem: Problem, epsilon : float) -> Set[Image]:
+def grid_approximation(problem: Problem, epsilon : float) -> Set[Image]:
     """General Approximation Algorithm of Helfrich
 
     Obtain a multiobjective convex approximation set by the General Convex Approximation Algorithm of Helfrich [1]_
@@ -225,13 +223,13 @@ def GridFPTAA(problem: Problem, epsilon : float) -> Set[Image]:
         provides a solver for ``WeightedSum`` with an exact or multiplicative guarantee alpha (see ``molib.core.solve``).
 
     epsilon : float
-        Indicates the additional loss on the guaranteed convex approximtion factor. Required to be greater than 1.
+        Indicates the additional loss on the guaranteed convex approximation factor. Required to be greater than 0.
 
 
     Returns
     -------
     set
-        Set of images (with solutions) that constitutes a multiobjcetive '(1 + epsilon) * alpha'-convex approximation set.
+        Set of images (with solutions) that constitutes a multiobjective '(1 + epsilon) * alpha'-convex approximation set.
 
 
     Raises
@@ -244,7 +242,7 @@ def GridFPTAA(problem: Problem, epsilon : float) -> Set[Image]:
     References
     ----------
     .. [1] Helfrich, S.; Herzel, A.; Ruzika, S. & Thielen, C. "An Approximation Algorithm for a General Class of Multi-Parametric Optimization Problems."
-Journal of Combinatorial Optimization 44, 2022, pp. 1459-1494
+       Journal of Combinatorial Optimization 44, 2022, pp. 1459-1494
     """
     # raises an error if there is no suitable solver
     alpha = multiplicative_factor(problem, WeightedSum)
@@ -283,11 +281,11 @@ Journal of Combinatorial Optimization 44, 2022, pp. 1459-1494
     return convexParetoSet
 
 
-def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
+def approximate_outer_approximation(problem: Problem, epsilon: float) -> Set[Image]:
     """General Approximation Algorithm of Helfrich via dual Benson
 
     Obtain a multiobjective convex approximation set by the General Convex Approximation Algorithm of Helfrich [1]_
-    following a grid approach combined with the dual varaint of Benson's Outer Approxiamtion Algorithm.
+    following a grid approach combined with the dual variant of Benson's Outer Approximation Algorithm.
 
     Parameters
     ----------
@@ -296,13 +294,13 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
         provides a solver for ``WeightedSum`` with an exact or multiplicative guarantee alpha (see ``molib.core.solve``).
 
     epsilon : float
-        Indicates the additional loss on the guaranteed convex approximtion factor. 
+        Indicates the additional loss on the guaranteed convex approximation factor. 
 
 
     Returns
     -------
     set
-        Set of images (with solutions) that constitutes a multiobjcetive '(1 + epsilon) * alpha'-convex approximation set.
+        Set of images (with solutions) that constitutes a multiobjective '(1 + epsilon) * alpha'-convex approximation set.
 
 
     Raises
@@ -346,7 +344,6 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
         z = []
         for i in range(0, len(weight)):
             if n == 1:
-                # z.append( n* math.ceil(    math.log(weight[i], (1+self.epsilon_dash))  ) )
                 z.append(  math.ceil(    math.log(weight[i], (1+epsilon_dash))  ) )
             else:
                 z.append( n * math.ceil(   math.log(weight[i], (1+epsilon))  ) )
@@ -364,13 +361,13 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
     convexParetoSet.add(y)
 
 
-    ''' initialize outer approximation with initial solution'''
+    # initialize outer approximation with initial solution
     outer_approximation, v_max = initial_outer_approximation(problem, y)
 
     # get extreme points of outer_approximation as list
     vertices = outer_approximation.intersections.tolist()
 
-    # initialize list of investigated weights as kdTree with dimension number_criteria - 1
+    # exponents of the investigated weights
     L = set()
     L.add(tuple([ 0 for _ in range(0, p -1)]))
 
@@ -383,7 +380,7 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
         if next_vertex[-1] > v_max - TOL and problem.type == "max":
             continue
 
-        # correct vertice
+        # correct vertex
         for i in range(len(next_vertex)-1):
             if next_vertex[i] < 0:
                 next_vertex[i] = 0.0
@@ -394,7 +391,7 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
         w_line, flag = boundary_rounding(next_vertex[:-1] + [1 - sum(i for i in next_vertex[:-1])] ,c)
 
         # grid rounding
-        if flag == True:
+        if flag:
             z = grid_rounding_get_exp(w_line, epsilon_dash, epsilon, 1)
         else:
             z = grid_rounding_get_exp(w_line, epsilon_dash, epsilon, 2)       
@@ -405,7 +402,7 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
 
         w_line = [(1+epsilon_dash)**(z[i]) for i in range(p)]
 
-        #solve routine
+        # solve weighted sum
         y = solve(problem, WeightedSum( w_line )).image
         convexParetoSet.add(y)
         L.add(z)
@@ -416,6 +413,3 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
         vertices = outer_approximation.intersections.tolist()
 
     return convexParetoSet
-
-
-

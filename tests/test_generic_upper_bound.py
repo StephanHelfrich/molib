@@ -4,14 +4,14 @@ from scipy.optimize import Bounds, LinearConstraint
 
 from molib.algorithms.exact_methods import generic_upper_bound
 from molib.core import Problem, UnsupportedScalarizationError, implements, record_solves
-from molib.problems.image_set import ImageSet_withLexWS
+from molib.problems.image_set import ImageSetExact
 from molib.problems.milp import MILP
 from molib.scalarizations import EpsilonConstraint, Scalarization, WeightedSum, WeightedTchebycheff
 
 from helpers import as_tuples, nondominated_set, random_images
 
 
-class CountingImageSet(ImageSet_withLexWS):
+class CountingImageSet(ImageSetExact):
     """ImageSet that counts the calls of the weighted Tchebycheff scalarization."""
 
     def __init__(self, Y, type="min"):
@@ -40,13 +40,13 @@ def test_exact(sense, p, seed, augmentation):
 
 @pytest.mark.parametrize("sense", ["min", "max"])
 def test_problem_bounds_and_initial_images(images_3d, sense):
-    problem = ImageSet_withLexWS(images_3d, type=sense)
+    problem = ImageSetExact(images_3d, type=sense)
     result = generic_upper_bound(problem, initial_images=images_3d[:10])  # scalar problem.LB / UB
     assert as_tuples(result) == nondominated_set(images_3d, sense)
 
 
 def test_approximation_thresholds(images_3d):
-    problem = ImageSet_withLexWS(images_3d)
+    problem = ImageSetExact(images_3d)
     approx, lubs = generic_upper_bound(problem, LB=images_3d.min(axis=0), UB=images_3d.max(axis=0),
                                        approximation_thresholds=30, return_upper_bound_set=True)
     assert as_tuples(approx) <= nondominated_set(images_3d)
@@ -62,7 +62,7 @@ def test_time_limit(images_3d):
 
 def test_initial_image_outside_bounds(images_3d):
     with pytest.raises(ValueError):
-        generic_upper_bound(ImageSet_withLexWS(images_3d), LB=1, UB=99, initial_images=[[0, 50, 50]])
+        generic_upper_bound(ImageSetExact(images_3d), LB=1, UB=99, initial_images=[[0, 50, 50]])
 
 
 # --------------------------------------------------------------------------- other scalarizations
@@ -72,7 +72,7 @@ def test_initial_image_outside_bounds(images_3d):
 def test_epsilon_constraint(sense, p, objective, seed):
     Y = random_images(60, p, seed, high=30)         # many equal entries
     with record_solves() as log:
-        result = generic_upper_bound(ImageSet_withLexWS(Y, type=sense), scalarization=EpsilonConstraint,
+        result = generic_upper_bound(ImageSetExact(Y, type=sense), scalarization=EpsilonConstraint,
                                      scalarization_options={"objective": objective})
     assert as_tuples(result) == nondominated_set(Y, sense)
     assert set(log.calls_by_scalarization()) == {"EpsilonConstraint"}
@@ -104,7 +104,7 @@ class OnlyEpsilonConstraint(EnumeratedProblem):
 def test_default_depends_on_available_solvers(images_3d):
     with record_solves() as log:
         assert as_tuples(generic_upper_bound(OnlyEpsilonConstraint(images_3d))) == nondominated_set(images_3d)
-        generic_upper_bound(ImageSet_withLexWS(images_3d[:5]))
+        generic_upper_bound(ImageSetExact(images_3d[:5]))
     assert set(log.calls_by_scalarization()) == {"EpsilonConstraint", "WeightedTchebycheff"}
     with pytest.raises(UnsupportedScalarizationError, match="WeightedTchebycheff or EpsilonConstraint"):
         generic_upper_bound(EnumeratedProblem(images_3d))
@@ -142,7 +142,7 @@ def test_custom_variant(images_3d, sense):
 
 
 def test_unsuitable_scalarization_and_options(images_3d):
-    problem = ImageSet_withLexWS(images_3d)
+    problem = ImageSetExact(images_3d)
     with pytest.raises(NotImplementedError, match="WeightedSum cannot be used"):
         generic_upper_bound(problem, scalarization=WeightedSum)
     with pytest.raises(ValueError, match="delta"):

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Initial outer approximation shared by the variants of the dual Benson algorithm."""
 from typing import Tuple
 
