@@ -18,7 +18,7 @@ Helfrich, S. "Approximation and Scalarization in Multiobjective Optimization". P
 import numpy as np
 import math
 import itertools
-from typing import List,Set
+from typing import List,Set,Tuple
 
 from molib.algorithms._weight_set_polyhedron import image_halfspace, initial_outer_approximation
 from molib.core.image import Image
@@ -282,7 +282,7 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
     """
 
     # helper functions, boundary rounding and grid rounding
-    def boundary_rounding(weight: List[float], c) -> tuple():
+    def boundary_rounding(weight: List[float], c) -> Tuple[List[float],bool]:
 
         sigma = np.argsort(weight)
         w_roof = np.array([weight[sigma[i]] for i in range(0, len(sigma))])
