@@ -61,3 +61,19 @@ method {meth}`~molib.scalarizations.Scalarization.for_search_zone`, which return
 given local upper bound, and the problem has to register a solver for it. A variant with a different
 objective function should be derived from {class}`~molib.scalarizations.Scalarization` and not from
 `WeightedTchebycheff`, because solvers for a scalarization are also used for its subclasses.
+
+## Approximation methods
+
+- `approximate_dichotomy`: C. Bazgan, A. Herzel, S. Ruzika, C. Thielen and D. Vanderpooten. "An
+  Approximation Algorithm for a General Class of Parametric Optimization Problems." Journal of
+  Combinatorial Optimization 43, 2022, pp. 1328-1358.
+- `DandY`: I. Diakonikolas. "Approximation of Multiobjective Optimization Problems." PhD thesis,
+  Columbia University, 2011.
+- `GridFPTAA`: S. Helfrich, A. Herzel, S. Ruzika and C. Thielen. "An Approximation Algorithm for a
+  General Class of Multi-Parametric Optimization Problems." Journal of Combinatorial Optimization 44,
+  2022, pp. 1459-1494.
+- `FPTOAA`, an approximate variant of the dual outer approximation: S. Helfrich. "Approximation and
+  Scalarization in Multiobjective Optimization." PhD thesis, RPTU Kaiserslautern-Landau.
+- `Papadimitriou_and_Yannakakis`: C. Papadimitriou and M. Yannakakis. "On the Approximability of
+  Trade-offs and Optimal Access of Web Sources." Proceedings of the 41st Annual IEEE Symposium on the
+  Foundations of Computer Science (FOCS), 2000, pp. 86-92.
