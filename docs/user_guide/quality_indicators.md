@@ -9,7 +9,7 @@ available in two equivalent forms:
 
 - {func}`~molib.core.quality_indicators.parametric_eps_indicator.get_epsilon_convex_indicator`
   with a reference set that contains all extreme supported nondominated images. With
-  `method="exact"`, one linear program is solved per reference image; `method="grid"` evaluates
+  `method="exact"` (default), one linear program is solved per reference image; `method="grid"` evaluates
   the weight set on a grid and yields a lower bound.
 - {func}`~molib.core.quality_indicators.parametric_eps_indicator.get_epsilon_convex_indicator_with_nondominated_set`
   with a reference set that contains all nondominated images; one linear program per reference
@@ -18,7 +18,7 @@ available in two equivalent forms:
 ```python
 from molib.core.quality_indicators import get_epsilon_convex_indicator
 
-alpha = get_epsilon_convex_indicator(approximation, extreme_supported, "max", method="exact")
+alpha = get_epsilon_convex_indicator(approximation, extreme_supported, "max")
 ```
 
 The **epsilon indicator**

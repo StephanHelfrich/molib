@@ -24,17 +24,25 @@ In this article, we propose a polynomial-time algorithm to compute convex approx
 
 ## Dependencies
 
-Dependencies can be found in requirements.txt
+Molib requires Python 3.10 or newer, NumPy, SciPy and NetworkX (see `pyproject.toml`). Install it from the repository with
+
+```bash
+pip install -e .
+```
 
 ## Example Usage
 
-Combinatorial optimization problems are represented as objects create by the class `Problem`, for which problem-specific algorithms (such as an exact or approximate algorithm for the weighted sum scalarization or an exact algorithm for the epsilon constraint scalarization) can be implemented as methods.
+Combinatorial optimization problems are represented as objects create by the class `Problem`, for which problem-specific algorithms (such as an exact or approximate algorithm for the weighted sum scalarization or an exact algorithm for the epsilon constraint scalarization) are implemented as methods and registered with the decorator `implements`.
 
-The following example initializes the symmetric metric traveling salesman problem with the double tree heuristic as an approximate algorithm for the weighted sum scalarization. Here, the attribute `solution_quality_weighted_sum = 2` specifies that the double tree heurstics always returns a 2-approximate Hamiltonian cycle for the single-objective symmetric metric traveling salesman problem induced by the weighted sum scalarization of the given weight vector `weights`. The class `Image`simply wrapps a numpy.ndarray to allow storing underlying solutions as attributes.
+The following example initializes the symmetric metric traveling salesman problem with the double tree heuristic as an approximate algorithm for the weighted sum scalarization. Here, `guarantee=Guarantee.multiplicative(2)` specifies that the double tree heurstics always returns a 2-approximate Hamiltonian cycle for the single-objective symmetric metric traveling salesman problem induced by the weighted sum scalarization of the given weight vector `weights`. The class `Image`simply wrapps a numpy.ndarray to allow storing underlying solutions as attributes.
 
 ```python
-from molib.core import Problem, Image
-import itertools
+from collections import defaultdict, deque
+
+import numpy as np
+
+from molib.core import Guarantee, Image, Problem, implements
+from molib.scalarizations import WeightedSum
 
 class TravelingSalesman_DoubleTree(Problem):
     def __init__(self, C: np.ndarray):
@@ -47,11 +55,10 @@ class TravelingSalesman_DoubleTree(Problem):
         self.LB = np.min(self.C[self.C > 0])
         self.UB = C.shape[0] * np.max(self.C[self.C > 0])
 
-        self.solution_quality_weighted_sum = 2
+    @implements(WeightedSum, guarantee=Guarantee.multiplicative(2))
+    def _solve_weighted_sum(self, scalarization: WeightedSum):
 
-    def weighted_sum(self, weights: np.ndarray):
-
-        A = np.matmul(self.C, weights)
+        A = np.matmul(self.C, scalarization.weights)
 
         # determine minimum spanning tree
         T = self.kruskal(A)
@@ -128,16 +135,17 @@ class TravelingSalesman_DoubleTree(Problem):
             rank[xroot] += 1
 ```
 
-All implemented general approximation methods require an object of the class Problem with an implementation of the appropriate scalarization. For example, the general method to obtain convex approximation sets as prented in [[2]](#2) require an approximation algorithm for the weighted sum scalarization with bounded approxiamtion guarantee. The double tree heuristic is a 2-approximation algorithm. Hence, we can obtain, for any $\varepsilon > 0$, a $(1 + \varepsilon) \cdot 2)$-convex approximation set for an instance of the symmetric metric traveling salesman problem as follows:
+All implemented general approximation methods require an object of the class Problem with a registered solver for the appropriate scalarization and raise an error if there is none. For example, the general method to obtain convex approximation sets as prented in [[2]](#2) require an approximation algorithm for the weighted sum scalarization with bounded approxiamtion guarantee. The double tree heuristic is a 2-approximation algorithm. Hence, we can obtain, for any $\varepsilon > 0$, a $(1 + \varepsilon) \cdot 2)$-convex approximation set for an instance of the symmetric metric traveling salesman problem as follows:
 
 ```python
 from molib.algorithms.approximations import approximate_convex_pareto_set as apc
 
 # create random instance for 3-objective symmetric metric tsp
-import numpy as np # to create random instance
+import itertools
 
-np.random.seed(seed)
-locations = np.random.random_integers(0,1000, size = [40,2,3])
+nr_cities, nr_obj = 10, 3
+rng = np.random.default_rng(0)
+locations = rng.integers(0, 1000, size = [nr_cities,2,nr_obj], endpoint = True)
 C = np.zeros([nr_cities,nr_cities,nr_obj])
 for i,j in itertools.combinations(range(nr_cities),2):
     #calculate eucl_dist
@@ -152,8 +160,8 @@ for i,j in itertools.combinations(range(nr_cities),2):
 problem = TravelingSalesman_DoubleTree(C)
 
 # obtain convex approxiamtion set
-eps = 0.1
-convex_approximation_set = apc.GridFPTAA(problem,eps)
+eps = 0.5
+convex_approximation_set = apc.FPTOAA(problem,eps)
 
 ```
 
@@ -171,7 +179,7 @@ All experiments have been performed on a computer server equipped with two Intel
 
 ## Replicating
 
-To replicate the results in Figure 1 and Figure 2, run `run_tsp.py` and `run_knapsack.py`, respectively.
+To replicate the results in Figure 1 and Figure 2, install the additional dependency with `pip install -e ".[experiments]"` and run `run_knapsack.py` and `run_tsp.py`, respectively.
 
 ## References
 

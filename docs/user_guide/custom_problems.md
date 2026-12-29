@@ -31,7 +31,7 @@ A registered method is called as `method(self, scalarization)` and returns
 
 The argument `guarantee` of `implements` is a {class}`~molib.core.guarantees.Guarantee`, the name
 of an attribute of the problem that holds a multiplicative factor (e.g.
-`"solution_quality_weighted_sum"`), or a function that receives the problem and returns a
+`guarantee="alpha"` for `self.alpha`), or a function that receives the problem and returns a
 guarantee. Further keyword arguments of `implements` are stored as `capabilities` of the solver
 and can be queried by algorithms.
 
@@ -47,12 +47,14 @@ class MyProblemHeuristic(MyProblem):
         ...
 ```
 
-## Legacy interface
+## Missing solvers
 
-Problem classes that only implement the methods `weighted_sum(weights)` or
-`weighted_tchebycheff(weights, reference_point, augmentation)` of
-{class}`~molib.core.problem.Problem` keep working without changes: `solve` uses these methods if
-no solver is registered for the scalarization. The guarantee of `weighted_sum` is then taken from
-the attribute `solution_quality_weighted_sum` (1 is exact, a finite factor greater than 1 is
-multiplicative, infinity is no guarantee). New problem classes should register their solvers
-with `implements`.
+The base class {class}`~molib.core.problem.Problem` provides no solvers, and only methods that are
+registered with `implements` are used. All algorithms check at the start whether the problem provides a
+solver for the scalarization that they need. Otherwise, they raise
+{class}`~molib.core.solve.UnsupportedScalarizationError`:
+
+```text
+MyProblem provides no solver for WeightedTchebycheff; register a method of the problem class with
+@implements(WeightedTchebycheff, guarantee=...)
+```

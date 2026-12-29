@@ -19,7 +19,7 @@ import warnings
 import numpy as np
 
 
-def get_epsilon_convex_indicator(images: Set[Image], Y_ESN: Set[Image], type: str, method = "grid", n: int = 100) -> float:
+def get_epsilon_convex_indicator(images: Set[Image], Y_ESN: Set[Image], type: str, method = "exact", n: int = 100) -> float:
     r'''Get Convex Epsilon Indicator
 
     Determine the epsilon indicator of a sets of images to a reference set that contains all extreme supported nondominated images.
@@ -31,7 +31,7 @@ def get_epsilon_convex_indicator(images: Set[Image], Y_ESN: Set[Image], type: st
     Parameters
     ----------
     ...
-    method : str ("grid" or "exact")
+    method : str ("exact" or "grid", default "exact")
         Method that is applied to obtain the epsilon convex indicator:
 
         - "grid": the supremum over the weight set is approximated by an additive grid (lower bound).
@@ -49,33 +49,28 @@ def get_epsilon_convex_indicator(images: Set[Image], Y_ESN: Set[Image], type: st
         method = "exact"
     if method not in ("grid", "exact"):
         raise ValueError(f'method must be "grid" or "exact", got {method!r}')
+    if type not in ("min", "max"):
+        raise ValueError(f'type must be "min" or "max", got {type!r}')
 
     if method == "grid":
         approx_quality = 1.0
 
-        solutions = list(images)
-        exact_solutions = list(Y_ESN)
+        Q = np.array([np.asarray(q, dtype=float) for q in images])
+        Y = np.array([np.asarray(y, dtype=float) for y in Y_ESN])
 
-
-        nr_criteria = len(solutions[0])
-        for k in product(np.arange(0.0, 1.0+1/n, 1/n), repeat = nr_criteria-1):
-            if sum(k[:-1]) > 1:
+        # weights (k_1, ..., k_p) / n with nonnegative integers k_i that sum up to n
+        for k in product(range(n + 1), repeat = Y.shape[1] - 1):
+            if sum(k) > n:
                 continue
-            values = [sum([k[s]*solution[s] for s in range(0, nr_criteria-1)]) + (1-sum(k[:-1]))*solution[-1] for solution in solutions]
-            exact_values = [sum([k[s]*solution[s] for s in range(0, nr_criteria-1)]) + (1-sum(k[:-1]))*solution[-1] for solution in exact_solutions]
-
+            w = np.array(k + (n - sum(k),)) / n
             if type == "min":
-                values = [sum([k[s]*solution[s] for s in range(0, nr_criteria-1)]) + (1-sum(k[:-1]))*solution[-1] for solution in solutions]
-                exact_values = [sum([k[s]*solution[s] for s in range(0, nr_criteria-1)]) + (1-sum(k[:-1]))*solution[-1] for solution in exact_solutions]
-                if min(values)/min(exact_values) > approx_quality:
-                    approx_quality = min(values)/min(exact_values)
-
-            if type == "max": 
-                if max(exact_values)/max(values) > approx_quality:
-                    approx_quality = max(exact_values)/max(values)
+                ratio = np.min(Q @ w) / np.min(Y @ w)
+            else:
+                ratio = np.max(Y @ w) / np.max(Q @ w)
+            approx_quality = max(approx_quality, float(ratio))
 
         return approx_quality
-    
+
     # method == "exact": one linear program per image of the reference set
     Q = np.array([np.asarray(q, dtype=float) for q in images])
     Y = np.array([np.asarray(y, dtype=float) for y in Y_ESN])

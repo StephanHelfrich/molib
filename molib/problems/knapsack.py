@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
-from molib.core.problem import Problem, Image
+from molib.core.guarantees import Guarantee
+from molib.core.image import Image
+from molib.core.problem import Problem
+from molib.core.solve import implements
+from molib.scalarizations import WeightedSum
 import numpy as np
-import math
 import ast
 
 
@@ -19,10 +22,8 @@ class Knapsack(Problem):
         
         self.LB = np.min(profits[profits > 0])
         self.UB = len(self.items) * np.max(profits[profits > 0])
-        
-    def weighted_sum(self, weights: list) -> Image:
-        raise NotImplementedError()
-    
+
+
 class Knapsack_Exact(Knapsack):
     """Exact weighted sum algorithm by dynamic programming over the capacity.
 
@@ -33,7 +34,6 @@ class Knapsack_Exact(Knapsack):
 
     def __init__(self, profits: np.ndarray, weights: np.ndarray, capacity: int):
         super().__init__(profits, weights, capacity)
-        self.solution_quality_weighted_sum = 1
 
         self._weights = np.asarray(weights)
         if not np.all(np.equal(np.mod(self._weights, 1), 0)) or int(capacity) != capacity:
@@ -41,8 +41,9 @@ class Knapsack_Exact(Knapsack):
         self._weights = self._weights.astype(int)
         self._profits = np.asarray(profits, dtype=float)
 
-    def weighted_sum(self, weights: list) -> Image:
-        weights = np.asarray(weights, dtype=float)
+    @implements(WeightedSum)
+    def _solve_weighted_sum(self, s: WeightedSum) -> Image:
+        weights = s.weights
         n, C = len(self.items), int(self.capacity)
         values = self._profits @ weights
 
@@ -85,11 +86,11 @@ class Knapsack_Exact(Knapsack):
 
 
 class Knapsack_Greedy(Knapsack):
-    def __init__(self, profits: np.ndarray, weights: np.ndarray, capacity: int):
-        super().__init__(profits, weights, capacity)
-        self.solution_quality_weighted_sum = 2
+    """2-approximate weighted sum algorithm: better one of the greedy solution and the best single item."""
 
-    def weighted_sum(self, weights: list) -> Image:
+    @implements(WeightedSum, guarantee=Guarantee.multiplicative(2))
+    def _solve_weighted_sum(self, s: WeightedSum) -> Image:
+        weights = s.weights.tolist()
 
         # sort items in decreasing efficiency (item_profit * weights) / item_weight, lexicographic: efficency, then profit vector
         items = sorted(self.items, key = lambda item: (sum(item[2][dim] * weights[dim] for dim in range(self.nr_obj)) / item[1] , item[2].tolist()), reverse = True)

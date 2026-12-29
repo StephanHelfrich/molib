@@ -16,11 +16,12 @@ additional attribute `solutions`.
 
 | Class | Sense | Solvers | Guarantee of the weighted sum |
 |---|---|---|---|
-| {class}`~molib.problems.image_set.ImageSet_withLexWS` | min or max | weighted sum, weighted Tchebycheff, epsilon-constraint (enumeration) | exact |
+| {class}`~molib.problems.image_set.ImageSet_withLexWS` | min or max | weighted sum, weighted Tchebycheff, epsilon-constraint, gap (enumeration) | exact |
 | {class}`~molib.problems.image_set.ImageSet` | min or max | as above, but a random image within the factor `solution_quality_weighted_sum` for the weighted sum | multiplicative (default 2) |
 | {class}`~molib.problems.knapsack.Knapsack_Exact` | max | weighted sum (dynamic programming) | exact |
 | {class}`~molib.problems.knapsack.Knapsack_Greedy` | max | weighted sum (greedy) | multiplicative(2) |
-| `TravelingSalesman_*` | min | weighted sum (Gurobi, double tree, Christofides, ...) | depends on the class |
+| {class}`~molib.problems.milp.MILP` | min or max | weighted sum, weighted Tchebycheff, epsilon-constraint, gap (HiGHS) | exact |
+| `TravelingSalesman_*` | min | weighted sum (double tree, Christofides, ...) | depends on the class |
 
 The image set problems are mainly intended for experiments and tests: they solve every
 scalarization by enumeration, so results can be compared with brute force.
@@ -32,3 +33,26 @@ from molib.problems import knapsack as kp
 profits, weights, capacity = kp.get_knapsack_instance(30, 2, seed=0)
 problem = kp.Knapsack_Exact(profits, weights, capacity)
 ```
+
+## General mixed-integer linear programs
+
+{class}`~molib.problems.milp.MILP` represents a general multiobjective mixed-integer linear program.
+The constraints are given in the format of {func}`scipy.optimize.milp`, which also solves all
+scalarizations. Hence, every algorithm of molib can be applied without implementing a solver:
+
+```python
+import numpy as np
+from scipy.optimize import Bounds, LinearConstraint
+from molib.algorithms.exact_methods import generic_upper_bound
+from molib.problems.milp import MILP
+
+# max (3 x_1 + x_2, x_1 + 4 x_2)  s.t.  x_1 + x_2 <= 4,  0 <= x <= 3,  x integer
+problem = MILP([[3, 1], [1, 4]], LinearConstraint([[1, 1]], -np.inf, 4), Bounds(0, 3),
+               integrality=1, type="max")
+images = generic_upper_bound(problem)
+```
+
+If `LB` and `UB` are not given, they are computed when they are needed. The approximation algorithms
+and the outer approximation methods require positive images. With continuous variables, the
+nondominated set is infinite in general; then use `generic_upper_bound` only with positive
+`approximation_thresholds`.

@@ -9,11 +9,13 @@ knapsack problem with the exact dynamic programming solver of
 multiplicative(2), returns other images; the convex epsilon indicator measures how well they
 approximate the exact ones.
 """
+import warnings
+
 import matplotlib.pyplot as plt
 import numpy as np
 
 from molib.algorithms.exact_methods import dichotomic_search
-from molib.core import available_solvers, record_solves
+from molib.core import InexactSolverWarning, available_solvers, record_solves
 from molib.core.quality_indicators import get_epsilon_convex_indicator
 from molib.problems import knapsack as kp
 
@@ -25,10 +27,13 @@ for problem in (exact, greedy):
     print(type(problem).__name__, [(i.scalarization.__name__, str(i.guarantee)) for i in available_solvers(problem)])
 
 # %%
-# Run the dichotomic search with both solvers and record the scalarizations.
+# Run the dichotomic search with both solvers and record the scalarizations. The greedy solver is not
+# exact, which the dichotomic search reports with an ``InexactSolverWarning``. Here, it is used on
+# purpose, so the warning is suppressed.
 with record_solves() as log_exact:
     Y_exact = dichotomic_search(exact)
-with record_solves() as log_greedy:
+with record_solves() as log_greedy, warnings.catch_warnings():
+    warnings.simplefilter("ignore", InexactSolverWarning)
     Y_greedy = dichotomic_search(greedy)
 print(f"exact:  {len(Y_exact)} images, {log_exact.nr_calls} weighted sums")
 print(f"greedy: {len(Y_greedy)} images, {log_greedy.nr_calls} weighted sums")

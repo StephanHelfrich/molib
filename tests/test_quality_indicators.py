@@ -6,7 +6,7 @@ import pytest
 from molib.algorithms.exact_methods import dual_outer_approximation
 from molib.core.linear_programming import max_last_coordinate_in_hull
 from molib.core.quality_indicators import (get_epsilon_convex_indicator,
-                                           get_epsilon_convex_indicator_with_nondominated_set)
+                                           get_epsilon_convex_indicator_with_nondominated_set, get_epsilon_indicator)
 from molib.problems.image_set import ImageSet_withLexWS
 
 from helpers import nondominated_set, random_images
@@ -58,3 +58,21 @@ def test_max_last_coordinate_in_hull():
     points = np.array([[0.0, 1.0], [1.0, 3.0], [1.0, 2.0]])
     assert np.isclose(max_last_coordinate_in_hull(points, [0.5]), 2.0)
     assert max_last_coordinate_in_hull(points, [2.0]) is None
+
+
+def test_epsilon_indicator():
+    assert get_epsilon_indicator([[1, 100]], [[1, 1]], "min") == 100
+    assert get_epsilon_indicator([[1, 100]], [[2, 100]], "max") == 2
+    # more images than objectives
+    assert get_epsilon_indicator([[1, 3], [3, 1], [2, 2]], [[1, 3]], "min") == 1
+
+
+def test_convex_indicator_covers_the_whole_weight_set():
+    S, Y = [[10, 1]], [[1, 10], [10, 1]]
+    assert np.isclose(get_epsilon_convex_indicator(S, Y, "min"), 10)
+    assert np.isclose(get_epsilon_convex_indicator(S, Y, "min", method="grid"), 10)
+    # the worst weight is a unit vector, for every objective
+    for i in range(3):
+        y = np.ones(3)
+        y[i] = 7
+        assert np.isclose(get_epsilon_convex_indicator([y], [np.ones(3)], "min", method="grid", n=10), 7)

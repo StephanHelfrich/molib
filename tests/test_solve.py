@@ -1,27 +1,31 @@
+import warnings
+
 import numpy as np
 import pytest
 
-from molib.algorithms.exact_methods import dichotomic_search, generic_upper_bound
-from molib.core import (EXACT, Guarantee, GuaranteeNotSatisfiedError, Image, Problem, ScalarizationResult,
-                        UnsupportedScalarizationError, available_solvers, implements, record_solves, solve,
+from molib.algorithms.exact_methods import (dichotomic_search, dual_outer_approximation,
+                                            dual_outer_approximation_double_description, generic_upper_bound)
+from molib.core import (EXACT, Guarantee, GuaranteeNotSatisfiedError, Image, InexactSolverWarning, Problem,
+                        ScalarizationResult, UnsupportedScalarizationError, available_solvers, implements, record_solves, solve,
                         solver_info)
 from molib.problems.image_set import ImageSet, ImageSet_withLexWS
-from molib.scalarizations import EpsilonConstraint, WeightedSum, WeightedTchebycheff
+from molib.scalarizations import EpsilonConstraint, Gap, WeightedSum, WeightedTchebycheff
 
 from helpers import random_images
 
 
 # --------------------------------------------------------------------------- test problems
-class LegacyProblem(Problem):
-    """Only the legacy method weighted_sum (as e.g. Knapsack and TravelingSalesman)."""
+class ApproximateProblem(Problem):
+    """Only a solver for the weighted sum, with the factor ``quality`` as guarantee."""
 
     def __init__(self, Y, quality=1.5):
         super().__init__("min", Y.shape[1])
         self.Y = Y
-        self.solution_quality_weighted_sum = quality
+        self.quality = quality
 
-    def weighted_sum(self, weights):
-        i = int(np.argmin(self.Y @ np.asarray(weights)))
+    @implements(WeightedSum, guarantee="quality")
+    def _solve_weighted_sum(self, s):
+        i = int(np.argmin(self.Y @ s.weights))
         return Image(self.Y[i], solution=i)
 
 
@@ -46,7 +50,7 @@ def test_registered_solvers_of_image_sets():
     for problem, ws_guarantee in ((ImageSet(Y, solution_quality_weighted_sum=2), Guarantee.multiplicative(2)),
                                   (ImageSet_withLexWS(Y), EXACT)):
         infos = {info.scalarization: info for info in available_solvers(problem)}
-        assert set(infos) == {WeightedSum, WeightedTchebycheff, EpsilonConstraint}
+        assert set(infos) == {WeightedSum, WeightedTchebycheff, EpsilonConstraint, Gap}
         assert infos[WeightedSum].guarantee == ws_guarantee
         assert infos[WeightedTchebycheff].guarantee == EXACT
 
@@ -83,10 +87,12 @@ def test_infeasible_epsilon_constraint():
     assert not result.found and result.status == "infeasible" and result.value is None
 
 
-def test_legacy_fallback_uses_solution_quality():
-    problem = LegacyProblem(random_images(20, 2, seed=3), quality=1.5)
+def test_guarantee_from_attribute_and_missing_solvers():
+    problem = ApproximateProblem(random_images(20, 2, seed=3), quality=1.5)
     info = solver_info(problem, WeightedSum([1, 1]))
-    assert info.name == "weighted_sum" and info.guarantee == Guarantee.multiplicative(1.5)
+    assert info.name == "_solve_weighted_sum" and info.guarantee == Guarantee.multiplicative(1.5)
+    assert solver_info(problem, WeightedSum) == info            # also for the type
+    assert solver_info(problem, Gap) is None
     assert solve(problem, WeightedSum([1, 1])).found
     with pytest.raises(UnsupportedScalarizationError):
         solve(problem, WeightedTchebycheff([1, 1], [0, 0]))
@@ -95,7 +101,7 @@ def test_legacy_fallback_uses_solution_quality():
 
 
 def test_require_guarantee():
-    problem = LegacyProblem(random_images(20, 2, seed=3), quality=1.5)
+    problem = ApproximateProblem(random_images(20, 2, seed=3), quality=1.5)
     assert solve(problem, WeightedSum([1, 1]), require=Guarantee.multiplicative(2)).found
     with pytest.raises(GuaranteeNotSatisfiedError):
         solve(problem, WeightedSum([1, 1]), require=EXACT)
@@ -147,3 +153,44 @@ def test_record_solves_counts_calls_of_algorithms():
     # no logging outside of the block
     solve(ImageSet_withLexWS(Y), WeightedSum([1, 1]))
     assert outer.nr_calls == sum(counts.values())
+
+
+# --------------------------------------------------------------------------- inexact solvers
+@pytest.mark.parametrize("algorithm", [dichotomic_search, dual_outer_approximation,
+                                       dual_outer_approximation_double_description])
+def test_exact_algorithms_warn_for_inexact_solvers(algorithm):
+    Y = random_images(30, 2, seed=0)
+    with pytest.warns(InexactSolverWarning, match=algorithm.__name__) as caught:
+        assert algorithm(ApproximateProblem(Y, quality=1.5))
+    assert len(caught) == 1 and caught[0].filename == __file__      # points to the caller
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        algorithm(ImageSet_withLexWS(Y))
+
+
+def test_generic_upper_bound_warns_for_inexact_solver():
+    class InexactTchebycheff(ImageSet_withLexWS):
+        @implements(WeightedTchebycheff, guarantee=Guarantee.none())
+        def _solve_weighted_tchebycheff(self, s):
+            return super()._solve_weighted_tchebycheff(s)
+
+    Y = random_images(30, 2, seed=0)
+    with pytest.warns(InexactSolverWarning, match="generic_upper_bound"):
+        generic_upper_bound(InexactTchebycheff(Y))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        generic_upper_bound(ImageSet_withLexWS(Y))
+
+
+# --------------------------------------------------------------------------- missing solvers
+@pytest.mark.parametrize("algorithm, scalarization", [
+    (dichotomic_search, "WeightedSum"), (dual_outer_approximation, "WeightedSum"),
+    (dual_outer_approximation_double_description, "WeightedSum"), (generic_upper_bound, "WeightedTchebycheff")])
+def test_exact_algorithms_check_for_solver_first(algorithm, scalarization):
+    # neither solvers nor bounds; methods without @implements are not used
+    class NoSolver(Problem):
+        def weighted_sum(self, weights):
+            raise AssertionError("must not be called")
+
+    with pytest.raises(UnsupportedScalarizationError, match=f"@implements.{scalarization}"):
+        algorithm(NoSolver("min", 2))

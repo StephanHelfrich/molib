@@ -38,6 +38,19 @@ class WeightedTchebycheff(Scalarization):
         if len(self.weights) != len(self.reference_point):
             raise ValueError("weights and reference_point must have the same length")
 
+    @classmethod
+    def for_search_zone(cls, bound, reference_point, sense: str, augmentation: float = 1e-6):
+        """Weights w_i = 1 / abs(bound_i - r_i) (normalized): max_i w_i * abs(y_i - r_i) is smaller than its value
+        at ``bound`` exactly for the images y in the search zone.
+
+        For augmentation > 0, the optimal image lies in the search zone if the augmentation is
+        sufficiently small relative to the differences of the Tchebycheff values.
+        """
+        _check_sense(sense)
+        reference_point = _as_vector(reference_point, "reference_point")
+        weights = 1.0 / np.abs(_as_vector(bound, "bound") - reference_point)
+        return cls(weights / weights.sum(), reference_point, augmentation)
+
     def direction(self, sense: str) -> str:
         _check_sense(sense)
         return "min"

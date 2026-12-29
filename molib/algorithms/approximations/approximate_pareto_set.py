@@ -18,6 +18,8 @@ import math
 
 from molib.core.image import Image
 from molib.core.problem import Problem
+from molib.core.solve import multiplicative_factor, solve
+from molib.scalarizations import Gap
 
 def Papadimitriou_and_Yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
     """General Approximation Algorithm of Papadimitriou and Yannakakis
@@ -27,26 +29,29 @@ def Papadimitriou_and_Yannakakis(problem: Problem, epsilon: float) -> Set[Image]
     Parameters
     ----------
     problem : Problem
-        The instance of the problem for the approxiamtion set should be calculated. It is required that the method 'gap' is implemented 
-        and the attribute solution_quality_gap is set to the appropriate float value greater than or equal to one that is guaranteed by gap.
+        The instance of the problem for the approxiamtion set should be calculated. It is required that the problem provides
+        a solver for ``Gap`` with an exact or multiplicative guarantee alpha (see ``molib.core.solve``).
 
     epsilon : float
-        Indicates the additional loss on the guaranteed approximtion factor. Required to be greater than 1.
+        Indicates the additional loss on the guaranteed approximation factor. Required to be greater than 0.
 
 
     Returns
     -------
     Set[Image]
-        Set of images (with solutions) that constitutes a multiobjcective '(1 + epsilon) * solution_quality_gap'-approximation set.
+        Set of images (with solutions) that constitutes a multiobjcective '(1 + epsilon) * alpha'-approximation set.
 
     Notes
     -----
-        This function assumes that the method 'gap' of the problem objective is implemented and the attribute
-        solution_quality_gap is set to a foat value greater or equal to one.
+        The gap problem is solved O((log(UB / LB) / epsilon)^nr_obj) times.
 
 
     Raises
     ------
+    UnsupportedScalarizationError
+        If the problem provides no solver for the gap problem.
+    GuaranteeNotSatisfiedError
+        If the solver has no multiplicative guarantee.
 
 
 
@@ -56,14 +61,20 @@ def Papadimitriou_and_Yannakakis(problem: Problem, epsilon: float) -> Set[Image]
     Proceedings of the 41st Annual IEEE Symposium on the Foundations of Computer Science (FOCS), IEEE, 2000, 86-92
     """
 
-    K = int(math.ceil(math.log( problem.UB / problem.LB, base = 1 + epsilon)) ) 
+    multiplicative_factor(problem, Gap)     # raises an error if there is no suitable solver
+    LB, UB = problem.get_positive_bounds()
+    K = int(math.ceil(math.log(UB / LB, 1 + epsilon)))
 
-    
+    # grid LB = b_0 < ... < b_K with b_K >= UB: every value in [LB, UB] lies between two
+    # consecutive grid points, whose ratio is 1 + epsilon
+    grid = [(1 + epsilon)**k * LB for k in range(K + 1)]
+    grid[-1] = max(grid[-1], UB)
+
     approximation_set = set()
 
-    for bound_exp in itertools.product(range(K), repeat = problem.nr_obj):
-        bounds = [ (1 + epsilon)**bound_exp[i] * problem.LB for i in range(problem.nr_obj)]
-        image = problem.gap(bounds)
-        approximation_set.add(image)
+    for bounds in itertools.product(grid, repeat = problem.nr_obj):
+        image = solve(problem, Gap(bounds)).image
+        if image is not None:
+            approximation_set.add(image)
 
     return approximation_set

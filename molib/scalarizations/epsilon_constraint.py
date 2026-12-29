@@ -28,6 +28,21 @@ class EpsilonConstraint(Scalarization):
         if not 0 <= self.objective < len(self.bounds):
             raise ValueError(f"objective must be an index in 0, ..., {len(self.bounds) - 1}")
 
+    @classmethod
+    def for_search_zone(cls, bound, reference_point, sense: str, objective: int = 0, delta: float = 1e-4):
+        """Constraints f_j <= bound_j - delta (minimization) or f_j >= bound_j + delta (maximization).
+
+        If the optimal value of objective k is not better than bound_k, the search zone contains no image.
+        Search zones are open, hence delta > 0 is required. Images that are closer than delta to a bound
+        can be missed, so delta must be smaller than the differences between the entries of the images
+        (e.g. smaller than 1 for integer images) and larger than the feasibility tolerance of the solver.
+        """
+        _check_sense(sense)
+        if delta <= 0:
+            raise ValueError(f"delta must be positive, got {delta}")
+        bound = _as_vector(bound, "bound")
+        return cls(objective, bound - delta if sense == "min" else bound + delta)
+
     def direction(self, sense: str) -> str:
         _check_sense(sense)
         return sense

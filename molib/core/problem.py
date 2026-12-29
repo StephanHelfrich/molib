@@ -3,6 +3,12 @@ import numpy as np
 from .image import *
 
 class Problem:
+    """Base class of all multiobjective optimization problems.
+
+    A problem class holds the data of an instance and the bounds ``LB`` and ``UB`` on the entries of its
+    images. Solvers for scalarizations are methods that are registered with the decorator
+    ``molib.core.solve.implements``. The base class provides no solvers.
+    """
     def __init__(self, type, nr_obj):
         '''
         Parameters
@@ -17,44 +23,9 @@ class Problem:
 
         self._ideal_point, self._nadir_point = None, None # np.array(), np.array()
 
-        self.solution_quality_weighted_sum = float('inf') # guaranteed quality of solution for the weighted sum scalarization
         
     def print(self):
         print() 
-
-    def weighted_sum(self, weight: list) -> Image:
-        '''
-        Parameters
-        ----------
-        weight: np.array
-            numpy array  containing the weight values for an application of a weighted sum scalarization, number of weights should match the number of objectives
-        ouput:  
-
-        Returns
-        -------
-        Image
-            Image with solution such that the weighted sum objective is not worse that self.solution_qualitiy_weighted_sum times the optimal objective.
-        '''
-        pass
-
-    def weighted_tchebycheff(self, weights, reference_point, augmentation: float = 0.0) -> Image:
-        r'''(Augmented) weighted Tchebycheff scalarization.
-
-        For a minimization problem, return an image of an optimal solution of
-
-            min_x  max_i w_i (f_i(x) - r_i)  +  augmentation * sum_i w_i (f_i(x) - r_i),
-
-        where r is the reference point. For a maximization problem, f_i(x) - r_i is replaced by
-        r_i - f_i(x). With augmentation > 0, every optimal solution is properly efficient.
-        With augmentation = 0, the returned image is expected to be nondominated (e.g., by
-        lexicographic tie-breaking).
-
-        Returns
-        -------
-        Image or None
-            Image (with solution) of an optimal solution, or None if no solution was found.
-        '''
-        raise NotImplementedError("weighted_tchebycheff is not implemented for this problem")
 
     def get_bounds(self):
         """Return (LB, UB) as vectors of length nr_obj, or raise if they are not set."""
@@ -64,4 +35,13 @@ class Problem:
             raise AttributeError("The problem does not provide the attributes LB and UB")
         LB = np.broadcast_to(np.asarray(LB, dtype=float), (self.nr_obj,)).copy()
         UB = np.broadcast_to(np.asarray(UB, dtype=float), (self.nr_obj,)).copy()
+        return LB, UB
+
+    def get_positive_bounds(self):
+        """Return (min_i LB_i, max_i UB_i) as floats, or raise a ValueError if the lower bound is not
+        positive. Multiplicative approximation algorithms require positive images."""
+        LB, UB = self.get_bounds()
+        LB, UB = float(np.min(LB)), float(np.max(UB))
+        if LB <= 0:
+            raise ValueError(f"a positive lower bound LB on all entries of the images is required, got {LB}")
         return LB, UB

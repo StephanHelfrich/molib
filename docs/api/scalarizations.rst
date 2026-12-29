@@ -15,3 +15,6 @@ Scalarizations
 
 .. autoclass:: molib.scalarizations.EpsilonConstraint
    :members:
+
+.. autoclass:: molib.scalarizations.Gap
+   :members:

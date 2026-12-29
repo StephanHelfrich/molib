@@ -41,6 +41,27 @@ class Scalarization(ABC):
     def validate(self, nr_obj: int) -> None:
         """Raise a ValueError if the parameters do not fit a problem with ``nr_obj`` objectives."""
 
+    @classmethod
+    def for_search_zone(cls, bound, reference_point, sense: str, **options) -> "Scalarization":
+        """Scalarization that finds an image in a search zone or shows that the zone contains none.
+
+        The search zone consists of all y with y < bound (minimization) or y > bound (maximization) in
+        every component. Every optimal image of the returned scalarization has to lie in the search
+        zone if the zone contains an image. Used by ``generic_upper_bound``; optional.
+
+        Parameters
+        ----------
+        bound : array of shape (nr_obj,)
+            Local upper bound (minimization) or local lower bound (maximization).
+        reference_point : array of shape (nr_obj,)
+            Point that is strictly better than all images in every component.
+        sense : str
+            "min" or "max".
+        **options
+            Further parameters of the scalarization.
+        """
+        raise NotImplementedError(f"{cls.__name__} cannot be used to explore search zones")
+
     # ------------------------------------------------------------------ helpers
     def is_better(self, a: float, b: float, sense: str, tol: float = 0.0) -> bool:
         """True iff value a is better than value b by more than tol."""

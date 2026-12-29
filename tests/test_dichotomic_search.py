@@ -2,6 +2,8 @@ import numpy as np
 import pytest
 
 from molib.algorithms.exact_methods import dichotomic_search
+from molib.core import implements
+from molib.scalarizations import WeightedSum
 from molib.problems.image_set import ImageSet_withLexWS
 
 from helpers import as_tuples, nondominated_set, random_images
@@ -44,9 +46,10 @@ def test_dichotomic_search_number_of_weighted_sum_calls():
     class Counting(ImageSet_withLexWS):
         calls = 0
 
-        def weighted_sum(self, weights):
+        @implements(WeightedSum)
+        def _solve_weighted_sum(self, s):
             self.calls += 1
-            return super().weighted_sum(weights)
+            return super()._solve_weighted_sum(s)
 
     Y = random_images(500, 2, seed=0, high=1000)
     problem = Counting(Y)

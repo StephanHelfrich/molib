@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from molib.algorithms.exact_methods import dichotomic_search, dual_outer_approximation
+from molib.algorithms.exact_methods import (dichotomic_search, dual_outer_approximation,
+                                              dual_outer_approximation_double_description)
 from molib.problems.image_set import ImageSet_withLexWS
 
 from helpers import as_tuples, nondominated_set, random_images
@@ -38,3 +39,21 @@ def test_dual_outer_approximation_max(p):
     result = dual_outer_approximation(ImageSet_withLexWS(Y, type="max"))
     assert as_tuples(result) <= nondominated_set(Y, "max")
     assert weighted_sum_optimality_violations(result, Y, sense="max") == 0
+
+
+@pytest.mark.parametrize("sense", ["min", "max"])
+@pytest.mark.parametrize("p", [2, 3])
+@pytest.mark.parametrize("seed", range(5))
+def test_double_description_agrees(sense, p, seed):
+    Y = random_images(40, p, seed)
+    problem = ImageSet_withLexWS(Y, type=sense)
+    result = dual_outer_approximation_double_description(problem)
+    assert weighted_sum_optimality_violations(result, Y, sense) == 0
+    assert as_tuples(result) == as_tuples(dual_outer_approximation(problem))
+
+
+@pytest.mark.parametrize("algorithm", [dual_outer_approximation, dual_outer_approximation_double_description])
+def test_max_with_first_value_equal_to_upper_bound(algorithm):
+    # the first image attains UB in all objectives, so {v <= UB} would have no interior point
+    Y = np.array([[9.0, 9.0], [3.0, 4.0]])
+    assert as_tuples(algorithm(ImageSet_withLexWS(Y, type="max"))) == {(9.0, 9.0)}
