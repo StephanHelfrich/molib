@@ -29,7 +29,7 @@ from typing import Set
 
 from molib.core.image import Image
 from molib.core.problem import Problem
-from molib.core.solve import solve, warn_if_not_exact
+from molib.core.solve import solve, check_exact_solver
 from molib.scalarizations import WeightedSum
 from molib.core.linear_programming import max_last_coordinate_in_hull
 
@@ -69,6 +69,7 @@ def dual_outer_approximation(problem:Problem) -> Set[Image]:
     ----------
     .. [1] F. Bokler and P. Mutzel. "Output-sensitive algorithms for enumerating the extreme nondominated points of multiobjective combinatorial optimization problems." In: Algorithms - ESA 2015, pp 288-299, 2015.
     """
+    check_exact_solver(problem, WeightedSum, "dual_outer_approximation")
 
     def tcheb(a, b):
             value = max([abs(a[i] - b[i]) for i in range(len(a))])
@@ -86,7 +87,6 @@ def dual_outer_approximation(problem:Problem) -> Set[Image]:
     # compute important constants
 
     p = problem.nr_obj
-    warn_if_not_exact(problem, WeightedSum([1 for _ in range(p)]), "dual_outer_approximation")
 
     supported_images = set()
 
@@ -184,6 +184,7 @@ def dual_outer_approximation_double_description(problem:Problem) -> Set[Image]:
     ----------
     .. [1] F. Bokler and P. Mutzel. "Output-sensitive algorithms for enumerating the extreme nondominated points of multiobjective combinatorial optimization problems." In: Algorithms - ESA 2015, pp 288-299, 2015.
     """
+    check_exact_solver(problem, WeightedSum, "dual_outer_approximation_double_description")
     
     def tcheb(a, b):
             value = max([abs(a[i] - b[i]) for i in range(len(a))])
@@ -213,7 +214,6 @@ def dual_outer_approximation_double_description(problem:Problem) -> Set[Image]:
     # compute important constants
 
     p = problem.nr_obj
-    warn_if_not_exact(problem, WeightedSum([1 for _ in range(p)]), "dual_outer_approximation_double_description")
 
     supported_images = set()
 

@@ -9,14 +9,13 @@
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.DandY` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.GridFPTAA` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.FPTOAA` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
-| {func}`~molib.algorithms.approximations.approximate_pareto_set.Papadimitriou_and_Yannakakis` | approximations | gap problem ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-approximation set |
+| {func}`~molib.algorithms.approximations.approximate_pareto_set.Papadimitriou_and_Yannakakis` | approximations | {class}`gap problem <molib.scalarizations.Gap>` ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-approximation set |
 
-All methods except `Papadimitriou_and_Yannakakis` solve their scalarizations with
-{func}`~molib.core.solve.solve`. If the problem provides no solver for the scalarization,
+All methods solve their scalarizations with {func}`~molib.core.solve.solve` and check first whether
+the problem provides a suitable solver. If the problem provides no solver for the scalarization,
 {class}`~molib.core.solve.UnsupportedScalarizationError` is raised. The approximation algorithms take the
 factor $\alpha$ from the guarantee of the solver and raise
-{class}`~molib.core.solve.GuaranteeNotSatisfiedError` if it is neither exact nor multiplicative. `Papadimitriou_and_Yannakakis` calls
-{meth}`~molib.core.problem.Problem.gap` and reads $\alpha$ from `solution_quality_gap`.
+{class}`~molib.core.solve.GuaranteeNotSatisfiedError` if it is neither exact nor multiplicative.
 
 ## Exact methods
 

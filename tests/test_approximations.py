@@ -6,11 +6,11 @@ from molib.algorithms.approximations.approximate_convex_pareto_set import (DandY
                                                                            approximate_dichotomy)
 from molib.algorithms.approximations.approximate_pareto_set import Papadimitriou_and_Yannakakis
 from molib.core import (Guarantee, GuaranteeNotSatisfiedError, Image, Problem, UnsupportedScalarizationError,
-                        implements, record_solves)
+                        implements, record_solves, solve)
 from molib.core.quality_indicators import get_epsilon_convex_indicator, get_epsilon_indicator
 from molib.problems import knapsack as kp, traveling_salesman as tsp
 from molib.problems.image_set import ImageSet, ImageSet_withLexWS
-from molib.scalarizations import WeightedSum
+from molib.scalarizations import Gap, WeightedSum
 
 from helpers import nondominated_set, random_images
 
@@ -72,9 +72,10 @@ def test_dandy_number_of_weights_is_logarithmic_in_the_bounds():
     class CountingImageSet(ImageSet_withLexWS):
         calls = 0
 
-        def weighted_sum(self, weights):
+        @implements(WeightedSum)
+        def _solve_weighted_sum(self, s):
             self.calls += 1
-            return super().weighted_sum(weights)
+            return super()._solve_weighted_sum(s)
 
     calls = []
     for UB in (2.0**10, 2.0**20):
@@ -127,11 +128,11 @@ def test_papadimitriou_yannakakis_attains_bounds(sense):
 def test_gap_of_image_set():
     Y = np.array([[1.0, 4.0], [2.0, 2.0], [2.0, 3.0]])
     problem = ImageSet_withLexWS(Y, "min")
-    assert problem.gap([2, 3]).tolist() == [2, 2]
-    assert problem.gap([1, 3]) is None
+    assert solve(problem, Gap([2, 3])).image.tolist() == [2, 2]
+    assert not solve(problem, Gap([1, 3])).found
     problem = ImageSet_withLexWS(Y, "max")
-    assert problem.gap([2, 2]).tolist() == [2, 3]
-    assert problem.gap([2, 4]) is None
+    assert solve(problem, Gap([2, 2])).image.tolist() == [2, 3]
+    assert not solve(problem, Gap([2, 4])).found
 
 
 # ---------------------------------------------------------------------- selection of the solver
@@ -145,8 +146,6 @@ class ProblemWithoutSolver(Problem):
 
 
 class RegisteredProblem(ProblemWithoutSolver):
-    """Only a registered solver; the attribute solution_quality_weighted_sum is not set."""
-
     @implements(WeightedSum, guarantee=Guarantee.multiplicative(1.5))
     def _solve_weighted_sum(self, s):
         return Image(self.Y[int(np.argmin(self.Y @ s.weights))])
@@ -176,6 +175,6 @@ def test_missing_solver_or_guarantee_raises(algorithm):
         algorithm(HeuristicProblem(Y), 0.5)
 
 
-def test_missing_gap_raises():
-    with pytest.raises(NotImplementedError, match="gap"):
+def test_missing_gap_solver_raises():
+    with pytest.raises(UnsupportedScalarizationError, match="no solver for Gap"):
         Papadimitriou_and_Yannakakis(RegisteredProblem(random_images(5, 2, seed=0)), 0.5)

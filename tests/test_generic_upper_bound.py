@@ -2,7 +2,9 @@ import numpy as np
 import pytest
 
 from molib.algorithms.exact_methods import generic_upper_bound
+from molib.core import implements
 from molib.problems.image_set import ImageSet_withLexWS
+from molib.scalarizations import WeightedTchebycheff
 
 from helpers import as_tuples, nondominated_set, random_images
 
@@ -14,9 +16,10 @@ class CountingImageSet(ImageSet_withLexWS):
         super().__init__(Y, type)
         self.calls = 0
 
-    def weighted_tchebycheff(self, *args, **kwargs):
+    @implements(WeightedTchebycheff)
+    def _solve_weighted_tchebycheff(self, s):
         self.calls += 1
-        return super().weighted_tchebycheff(*args, **kwargs)
+        return super()._solve_weighted_tchebycheff(s)
 
 
 @pytest.mark.parametrize("sense", ["min", "max"])

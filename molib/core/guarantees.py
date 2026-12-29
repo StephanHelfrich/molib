@@ -63,7 +63,7 @@ class Guarantee:
 
     @classmethod
     def from_factor(cls, alpha: float) -> "Guarantee":
-        """Guarantee for a multiplicative factor as in ``Problem.solution_quality_weighted_sum``:
+        """Guarantee for a multiplicative factor alpha:
         1 is exact, a finite factor > 1 is multiplicative, infinity is no guarantee."""
         alpha = float(alpha)
         if alpha == 1.0:

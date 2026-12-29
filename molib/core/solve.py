@@ -15,10 +15,8 @@ Solvers are methods of problem classes that are registered with the decorator ``
         def _solve_weighted_sum(self, scalarization):
             ...                     # return an Image, None (infeasible) or a ScalarizationResult
 
-For problem classes that only implement the methods ``weighted_sum(weights)`` or
-``weighted_tchebycheff(weights, reference_point, augmentation)`` of ``Problem``, these methods
-are used as solvers (legacy interface). The guarantee of ``weighted_sum`` is then taken from
-``solution_quality_weighted_sum``.
+Algorithms check at the start whether the problem provides a suitable solver, see
+``check_exact_solver`` and ``multiplicative_factor``.
 """
 import contextlib
 import contextvars
@@ -32,8 +30,7 @@ import numpy as np
 
 from .guarantees import EXACT, Guarantee
 from .image import Image
-from .problem import Problem
-from molib.scalarizations import Scalarization, WeightedSum, WeightedTchebycheff
+from molib.scalarizations import Scalarization
 
 __all__ = [
     "ScalarizationResult",
@@ -47,7 +44,7 @@ __all__ = [
     "solver_info",
     "available_solvers",
     "multiplicative_factor",
-    "warn_if_not_exact",
+    "check_exact_solver",
     "record_solves",
 ]
 
@@ -202,57 +199,37 @@ def _registered_solvers(problem) -> List[Tuple[SolverInfo, Callable]]:
     return found
 
 
-def _overrides(problem, method_name: str) -> bool:
-    return getattr(type(problem), method_name, None) is not getattr(Problem, method_name)
-
-
-def _legacy_solvers(problem) -> List[Tuple[SolverInfo, Callable]]:
-    """Adapters for the methods weighted_sum and weighted_tchebycheff of the legacy interface."""
-    solvers = []
-    if _overrides(problem, "weighted_sum"):
-        solvers.append((
-            SolverInfo(WeightedSum, "solution_quality_weighted_sum", "weighted_sum"),
-            lambda s: problem.weighted_sum(s.weights.tolist()),
-        ))
-    if _overrides(problem, "weighted_tchebycheff"):
-        solvers.append((
-            SolverInfo(WeightedTchebycheff,
-                       lambda p: Guarantee.from_factor(getattr(p, "solution_quality_weighted_tchebycheff", math.inf)),
-                       "weighted_tchebycheff"),
-            lambda s: problem.weighted_tchebycheff(s.weights.tolist(), s.reference_point.tolist(), s.augmentation),
-        ))
-    return solvers
-
-
-def _all_solvers(problem) -> List[Tuple[SolverInfo, Callable]]:
-    """Registered solvers, followed by legacy adapters for scalarization types without a
-    registered solver."""
-    registered = _registered_solvers(problem)
-    covered = {info.scalarization for info, _ in registered}
-    legacy = [(info, m) for info, m in _legacy_solvers(problem) if info.scalarization not in covered]
-    return registered + legacy
-
-
-def _find_solver(problem, scalarization: Scalarization) -> Optional[Tuple[SolverInfo, Callable]]:
-    for info, method in _all_solvers(problem):
-        if isinstance(scalarization, info.scalarization):
+def _find_solver(problem, scalarization) -> Tuple[SolverInfo, Callable]:
+    """First registered solver for a scalarization (instance or type)."""
+    kind = scalarization if isinstance(scalarization, type) else type(scalarization)
+    for info, method in _registered_solvers(problem):
+        if issubclass(kind, info.scalarization):
             return info.resolve(problem), method
-    return None
+    raise UnsupportedScalarizationError(
+        f"{type(problem).__name__} provides no solver for {kind.__name__}; register a method of the "
+        f"problem class with @implements({kind.__name__}, guarantee=...)")
 
 
-def solver_info(problem, scalarization: Scalarization) -> Optional[SolverInfo]:
-    """Solver that ``solve`` would use for the scalarization (with resolved guarantee), or None."""
-    found = _find_solver(problem, scalarization)
-    return None if found is None else found[0]
+def solver_info(problem, scalarization: Union[Scalarization, type]) -> Optional[SolverInfo]:
+    """Solver that ``solve`` would use for the scalarization (with resolved guarantee), or None.
+
+    ``scalarization`` is a scalarization or a type of scalarizations, e.g. ``WeightedSum``.
+    """
+    try:
+        return _find_solver(problem, scalarization)[0]
+    except UnsupportedScalarizationError:
+        return None
 
 
 def available_solvers(problem) -> List[SolverInfo]:
-    """All solvers of the problem (registered ones first), with resolved guarantees."""
-    return [info.resolve(problem) for info, _ in _all_solvers(problem)]
+    """All registered solvers of the problem, with resolved guarantees."""
+    return [info.resolve(problem) for info, _ in _registered_solvers(problem)]
 
 
-def multiplicative_factor(problem, scalarization: Scalarization) -> float:
-    """Factor alpha >= 1 that the solver used by ``solve`` guarantees (1 for an exact solver).
+def multiplicative_factor(problem, scalarization: type) -> float:
+    """Factor alpha >= 1 that the solver of the problem guarantees (1 for an exact solver).
+
+    Approximation algorithms call this function at the start.
 
     Raises
     ------
@@ -261,10 +238,7 @@ def multiplicative_factor(problem, scalarization: Scalarization) -> float:
     GuaranteeNotSatisfiedError
         If the guarantee of the solver is neither exact nor multiplicative.
     """
-    info = solver_info(problem, scalarization)
-    if info is None:
-        raise UnsupportedScalarizationError(
-            f"{type(problem).__name__} provides no solver for {type(scalarization).__name__}")
+    info, _ = _find_solver(problem, scalarization)
     if info.guarantee.kind not in ("exact", "multiplicative"):
         raise GuaranteeNotSatisfiedError(
             f"solver {info.name!r} of {type(problem).__name__} guarantees {info.guarantee}, "
@@ -272,16 +246,17 @@ def multiplicative_factor(problem, scalarization: Scalarization) -> float:
     return info.guarantee.factor
 
 
-def warn_if_not_exact(problem, scalarization: Scalarization, algorithm: str) -> None:
-    """Issue an InexactSolverWarning if the solver that ``solve`` would use is not exact.
+def check_exact_solver(problem, scalarization: type, algorithm: str) -> None:
+    """Check that the problem provides an exact solver for a type of scalarization.
 
-    Exact algorithms call this function once at the start. It must be called directly by the
-    algorithm, so that the warning points to the line that called the algorithm.
+    Exact algorithms call this function at the start. An UnsupportedScalarizationError is raised if
+    there is no solver, and an InexactSolverWarning is issued if the solver is not exact. The function
+    must be called directly by the algorithm, so that the warning points to the caller of the algorithm.
     """
-    info = solver_info(problem, scalarization)
-    if info is not None and not info.guarantee.is_exact:
+    info, _ = _find_solver(problem, scalarization)
+    if not info.guarantee.is_exact:
         warnings.warn(
-            f"{algorithm} requires an exact solver for {type(scalarization).__name__}, but solver "
+            f"{algorithm} requires an exact solver for {scalarization.__name__}, but solver "
             f"{info.name!r} of {type(problem).__name__} guarantees {info.guarantee}; the result may "
             f"be incomplete or contain other images", InexactSolverWarning, stacklevel=3)
 
@@ -360,11 +335,7 @@ def solve(problem, scalarization: Scalarization, require: Optional[Guarantee] = 
         raise TypeError(f"expected a Scalarization, got {type(scalarization).__name__}")
     scalarization.validate(problem.nr_obj)
 
-    found = _find_solver(problem, scalarization)
-    if found is None:
-        raise UnsupportedScalarizationError(
-            f"{type(problem).__name__} provides no solver for {type(scalarization).__name__}")
-    info, method = found
+    info, method = _find_solver(problem, scalarization)
     if require is not None and not info.guarantee.satisfies(require):
         raise GuaranteeNotSatisfiedError(
             f"solver {info.name!r} of {type(problem).__name__} guarantees {info.guarantee}, "

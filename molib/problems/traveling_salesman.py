@@ -1,4 +1,5 @@
-from molib.core import Problem, Image
+from molib.core import Guarantee, Image, Problem, implements
+from molib.scalarizations import WeightedSum
 import numpy as np
 import itertools
 import networkx as nx
@@ -15,9 +16,6 @@ class TravelingSalesman(Problem):
         self.LB = np.min(self.C[self.C > 0])
         self.UB = C.shape[0] * np.max(self.C[self.C > 0])
 
-    def weighted_sum(self,weights:np.ndarray):
-        raise NotImplementedError()
-    
 
 # class TravelingSalesman_Gurobi(TravelingSalesman):
 #     def __init__(self, C: np.ndarray):
@@ -112,12 +110,9 @@ class TravelingSalesman(Problem):
 
 
 class TravelingSalesman_DoubleTree(TravelingSalesman):
-    def __init__(self, C: np.ndarray):
-        super().__init__(C)
-
-        self.solution_quality_weighted_sum = 2 
-
-    def weighted_sum(self, weights: np.ndarray):
+    @implements(WeightedSum, guarantee=Guarantee.multiplicative(2))
+    def _solve_weighted_sum(self, s: WeightedSum) -> Image:
+        weights = s.weights
  
         A = np.matmul(self.C, weights)
  
@@ -196,11 +191,9 @@ class TravelingSalesman_DoubleTree(TravelingSalesman):
             rank[xroot] += 1
 
 class TravelingSalesman_refinedDoubleTree(TravelingSalesman):
-    def __init__(self, C: np.ndarray):
-        super().__init__(C)
-        self.solution_quality_weighted_sum = 2 
-
-    def weighted_sum(self, weights: np.ndarray):
+    @implements(WeightedSum, guarantee=Guarantee.multiplicative(2))
+    def _solve_weighted_sum(self, s: WeightedSum) -> Image:
+        weights = s.weights
  
         A = np.matmul(self.C, weights)
  
@@ -290,7 +283,6 @@ class TravelingSalesman_refinedDoubleTree(TravelingSalesman):
 class TravelingSalesman_Christofides(TravelingSalesman):
     def __init__(self, C):
         super().__init__(C)
-        self.solution_quality_weighted_sum = 1.5
 
         self.G = nx.Graph()
 
@@ -299,7 +291,9 @@ class TravelingSalesman_Christofides(TravelingSalesman):
             self.G.add_edge(i,j,costs = C[i,j,:])           
 
 
-    def weighted_sum(self, weights: np.ndarray):
+    @implements(WeightedSum, guarantee=Guarantee.multiplicative(1.5))
+    def _solve_weighted_sum(self, s: WeightedSum) -> Image:
+        weights = s.weights
         for i,j in self.G.edges:
             self.G[i][j]['weight'] = np.matmul(self.G[i][j]['costs'],weights) 
             
@@ -316,11 +310,9 @@ class TravelingSalesman_Christofides(TravelingSalesman):
 
 # class to obtain mst nd set as reference set
 class Traveling_Salesman_as_MST(TravelingSalesman):
-    def __init__(self, C: np.ndarray):
-        super().__init__(C)
-        self.solution_quality_weighted_sum = 1 
-
-    def weighted_sum(self, weights: np.ndarray):
+    @implements(WeightedSum)
+    def _solve_weighted_sum(self, s: WeightedSum) -> Image:
+        weights = s.weights
  
         A = np.matmul(self.C, weights)
  

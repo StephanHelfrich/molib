@@ -32,16 +32,17 @@ pip install -e .
 
 ## Example Usage
 
-Combinatorial optimization problems are represented as objects create by the class `Problem`, for which problem-specific algorithms (such as an exact or approximate algorithm for the weighted sum scalarization or an exact algorithm for the epsilon constraint scalarization) can be implemented as methods.
+Combinatorial optimization problems are represented as objects create by the class `Problem`, for which problem-specific algorithms (such as an exact or approximate algorithm for the weighted sum scalarization or an exact algorithm for the epsilon constraint scalarization) are implemented as methods and registered with the decorator `implements`.
 
-The following example initializes the symmetric metric traveling salesman problem with the double tree heuristic as an approximate algorithm for the weighted sum scalarization. Here, the attribute `solution_quality_weighted_sum = 2` specifies that the double tree heurstics always returns a 2-approximate Hamiltonian cycle for the single-objective symmetric metric traveling salesman problem induced by the weighted sum scalarization of the given weight vector `weights`. The class `Image`simply wrapps a numpy.ndarray to allow storing underlying solutions as attributes.
+The following example initializes the symmetric metric traveling salesman problem with the double tree heuristic as an approximate algorithm for the weighted sum scalarization. Here, `guarantee=Guarantee.multiplicative(2)` specifies that the double tree heurstics always returns a 2-approximate Hamiltonian cycle for the single-objective symmetric metric traveling salesman problem induced by the weighted sum scalarization of the given weight vector `weights`. The class `Image`simply wrapps a numpy.ndarray to allow storing underlying solutions as attributes.
 
 ```python
 from collections import defaultdict, deque
 
 import numpy as np
 
-from molib.core import Problem, Image
+from molib.core import Guarantee, Image, Problem, implements
+from molib.scalarizations import WeightedSum
 
 class TravelingSalesman_DoubleTree(Problem):
     def __init__(self, C: np.ndarray):
@@ -54,11 +55,10 @@ class TravelingSalesman_DoubleTree(Problem):
         self.LB = np.min(self.C[self.C > 0])
         self.UB = C.shape[0] * np.max(self.C[self.C > 0])
 
-        self.solution_quality_weighted_sum = 2
+    @implements(WeightedSum, guarantee=Guarantee.multiplicative(2))
+    def _solve_weighted_sum(self, scalarization: WeightedSum):
 
-    def weighted_sum(self, weights: np.ndarray):
-
-        A = np.matmul(self.C, weights)
+        A = np.matmul(self.C, scalarization.weights)
 
         # determine minimum spanning tree
         T = self.kruskal(A)
@@ -135,7 +135,7 @@ class TravelingSalesman_DoubleTree(Problem):
             rank[xroot] += 1
 ```
 
-All implemented general approximation methods require an object of the class Problem with an implementation of the appropriate scalarization. For example, the general method to obtain convex approximation sets as prented in [[2]](#2) require an approximation algorithm for the weighted sum scalarization with bounded approxiamtion guarantee. The double tree heuristic is a 2-approximation algorithm. Hence, we can obtain, for any $\varepsilon > 0$, a $(1 + \varepsilon) \cdot 2)$-convex approximation set for an instance of the symmetric metric traveling salesman problem as follows:
+All implemented general approximation methods require an object of the class Problem with a registered solver for the appropriate scalarization and raise an error if there is none. For example, the general method to obtain convex approximation sets as prented in [[2]](#2) require an approximation algorithm for the weighted sum scalarization with bounded approxiamtion guarantee. The double tree heuristic is a 2-approximation algorithm. Hence, we can obtain, for any $\varepsilon > 0$, a $(1 + \varepsilon) \cdot 2)$-convex approximation set for an instance of the symmetric metric traveling salesman problem as follows:
 
 ```python
 from molib.algorithms.approximations import approximate_convex_pareto_set as apc

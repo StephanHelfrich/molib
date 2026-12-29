@@ -48,12 +48,12 @@ def initial_outer_approximation(problem: Problem, y: Image) -> Tuple[HalfspaceIn
 
     if problem.type == "min":
         v_max = float("inf")
-        guarantee = solver_info(problem, WeightedSum(np.ones(p))).guarantee
+        guarantee = solver_info(problem, WeightedSum).guarantee
         alpha = guarantee.factor if guarantee.kind == "multiplicative" else 1.0
         v_interior = value / (2 * alpha)
         halfspaces.append([0.0] * (p - 1) + [-1.0, 0.0])            # v >= 0
     else:
-        UB = float(np.max(problem.UB))
+        UB = float(np.max(problem.get_bounds()[1]))
         v_max = 2 * UB
         v_interior = 1.5 * UB
         halfspaces.append([0.0] * (p - 1) + [1.0, -v_max])          # v <= v_max

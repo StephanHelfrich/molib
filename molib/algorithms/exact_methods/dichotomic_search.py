@@ -16,7 +16,7 @@ import numpy as np
 
 from molib.core.image import Image
 from molib.core.problem import Problem
-from molib.core.solve import solve, warn_if_not_exact
+from molib.core.solve import solve, check_exact_solver
 from molib.scalarizations import WeightedSum
 
 TOL = 1e-6
@@ -49,9 +49,9 @@ def dichotomic_search(problem: Problem, tol: float = TOL) -> Set[Image]:
         Images (with solutions) that contain all extreme supported nondominated images,
         including the two lexicographically optimal images.
     """
+    check_exact_solver(problem, WeightedSum, "dichotomic_search")
     if problem.nr_obj != 2:
         raise ValueError(f"dichotomic search requires exactly two objectives, got {problem.nr_obj}")
-    warn_if_not_exact(problem, WeightedSum([1.0, 1.0]), "dichotomic_search")
     sign = 1.0 if problem.type == "min" else -1.0
 
     def close(a, b) -> bool:

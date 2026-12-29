@@ -9,6 +9,10 @@ solved for a concrete problem; this is the task of {func}`~molib.core.solve.solv
 | {class}`~molib.scalarizations.WeightedSum` | $\min_x \sum_i w_i f_i(x)$ | $\max_x \sum_i w_i f_i(x)$ |
 | {class}`~molib.scalarizations.WeightedTchebycheff` | $\min_x \max_i w_i (f_i(x) - r_i) + \rho \sum_i w_i (f_i(x) - r_i)$ | $\min_x \max_i w_i (r_i - f_i(x)) + \rho \sum_i w_i (r_i - f_i(x))$ |
 | {class}`~molib.scalarizations.EpsilonConstraint` | $\min_x f_k(x)$ s.t. $f_j(x) \le b_j$, $j \ne k$ | $\max_x f_k(x)$ s.t. $f_j(x) \ge b_j$, $j \ne k$ |
+| {class}`~molib.scalarizations.Gap` | find $x$ with $f_i(x) \le b_i$ for all $i$ | find $x$ with $f_i(x) \ge b_i$ for all $i$ |
+
+For the gap problem, a solver with guarantee $\alpha$ may violate the bounds by the factor $\alpha$. It
+returns `None` only if no image satisfies the bounds.
 
 ## Interpretation in the sense of the problem
 

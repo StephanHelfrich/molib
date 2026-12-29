@@ -12,3 +12,4 @@ from .base import *
 from .weighted_sum import *
 from .weighted_tchebycheff import *
 from .epsilon_constraint import *
+from .gap import *

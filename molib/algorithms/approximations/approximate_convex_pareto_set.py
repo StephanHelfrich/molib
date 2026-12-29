@@ -66,9 +66,11 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
     .. [1] Bazgan, C.; Herzel, A.; Ruzika, S.; Thielen, C. & Vanderpooten, D. "An Approximation Algorithm for a General Class of Parametric Optimization Problems."
        Journal of Combinatorial Optimization 43, 2022, pp. 1328-1358.
     """
+    # raises an error if there is no suitable solver
+    alpha = multiplicative_factor(problem, WeightedSum)
+    LB, UB = problem.get_positive_bounds()
 
     assert problem.nr_obj == 2, f"number of objectives of the problem is not equal to 2."
-    alpha = multiplicative_factor(problem, WeightedSum(np.ones(problem.nr_obj)))
 
 
     def mu(image_l, image_r):
@@ -84,7 +86,7 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
     convexParetoSet = set()
 
     # at most 1, such that the interval [c, 1/c] of weights is not empty
-    c = min(1.0, (epsilon * problem.LB) / (alpha * problem.UB))
+    c = min(1.0, (epsilon * LB) / (alpha * UB))
 
     image_under_star = solve(problem, WeightedSum([1, c])).image
     image_above_star = solve(problem, WeightedSum([1, 1/c])).image
@@ -163,17 +165,19 @@ def DandY(problem: Problem, epsilon: float) -> Set[Image]:
     .. [3] Herzel, A.; Ruzika, S. & Thielen, C. "Approximation Methods for Multiobjective Optimization
        Problems: A Survey." INFORMS Journal on Computing 33(4), 2021, pp. 1284-1299.
     """
+    # raises an error if there is no suitable solver
+    multiplicative_factor(problem, WeightedSum)
+    LB, UB = problem.get_positive_bounds()
 
     if epsilon <= 0:
         raise ValueError(f"epsilon must be positive, got {epsilon}")
-    multiplicative_factor(problem, WeightedSum(np.ones(problem.nr_obj)))     # raises if there is none
 
     p = problem.nr_obj
 
     # Scaling factors 2^r: all images lie in [LB, UB]^p, so for every image y there are exponents
     # r_i in {0, ..., r_max} with min_i r_i = 0 such that the entries 2^(r_i) * y_i differ by a
     # factor of at most 2.
-    r_max = int(math.floor(math.log2(problem.UB / problem.LB)))
+    r_max = int(math.floor(math.log2(UB / LB)))
 
     # Balanced weights k / M with max_i k_i = M: rounding a weight vector w with max_i w_i = 1 to
     # this grid changes the weighted sum of a scaled image y by at most
@@ -242,6 +246,9 @@ def GridFPTAA(problem: Problem, epsilon : float) -> Set[Image]:
     .. [1] Helfrich, S.; Herzel, A.; Ruzika, S. & Thielen, C. "An Approximation Algorithm for a General Class of Multi-Parametric Optimization Problems."
 Journal of Combinatorial Optimization 44, 2022, pp. 1459-1494
     """
+    # raises an error if there is no suitable solver
+    alpha = multiplicative_factor(problem, WeightedSum)
+    LB, UB = problem.get_positive_bounds()
 
     # helper function to check if in interior
     def check_if_in_W(weight:List[float],c,epsilon_dash) -> bool:
@@ -252,11 +259,10 @@ Journal of Combinatorial Optimization 44, 2022, pp. 1459-1494
         return 1
 
     # get/compute important constants
-    alpha = multiplicative_factor(problem, WeightedSum(np.ones(problem.nr_obj)))
     p = problem.nr_obj
     epsilon_dash = math.sqrt(1 + epsilon) - 1
     beta = (1 + epsilon_dash) * alpha
-    c = (epsilon_dash * problem.LB) / (beta  * problem.UB)
+    c = (epsilon_dash * LB) / (beta  * UB)
 
     convexParetoSet = set()
 
@@ -310,6 +316,9 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
     ----------
     .. [1] Helfrich, S. "Approximation and Scalarization in Multiobjective Optimization". PhD Thesis, RPTU Kaiserslautern-Landau.
     """
+    # raises an error if there is no suitable solver
+    alpha = multiplicative_factor(problem, WeightedSum)
+    LB, UB = problem.get_positive_bounds()
 
     # helper functions, boundary rounding and grid rounding
     def boundary_rounding(weight: List[float], c) -> Tuple[List[float],bool]:
@@ -344,11 +353,10 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
         return tuple([i - z[0] for i in z])
 
     # get/compute important constants
-    alpha = multiplicative_factor(problem, WeightedSum(np.ones(problem.nr_obj)))
     p = problem.nr_obj
     epsilon_dash = 0.5*epsilon
     beta = (1 + epsilon_dash) * alpha
-    c = (epsilon_dash * problem.LB) / (beta  * problem.UB)
+    c = (epsilon_dash * LB) / (beta  * UB)
 
     y = solve(problem, WeightedSum([1 for _ in range(p)])).image    
     

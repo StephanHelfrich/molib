@@ -25,7 +25,7 @@ from molib.core.dominance import leqq, nondominated, strict_leq
 from molib.core.image import Image
 from molib.core.local_upper_bound import LocalUpperBoundSet
 from molib.core.problem import Problem
-from molib.core.solve import solve, warn_if_not_exact
+from molib.core.solve import solve, check_exact_solver
 from molib.scalarizations import WeightedTchebycheff
 
 __all__ = ["generic_upper_bound"]
@@ -105,14 +105,15 @@ def generic_upper_bound(
     Set[Image] or (Set[Image], LocalUpperBoundSet)
         Nondominated images found (with solutions).
     """
+    check_exact_solver(problem, WeightedTchebycheff, "generic_upper_bound")
+
     # For maximization, the method runs on the negated problem g = -f. With the convention of
-    # Problem.weighted_tchebycheff, max_i w_i (r_i - f_i) = max_i w_i (g_i - (-r_i)), so the
+    # WeightedTchebycheff, max_i w_i (r_i - f_i) = max_i w_i (g_i - (-r_i)), so the
     # scalarization of the original problem with reference point -r is the one of the negated
     # problem with reference point r.
     sign = 1.0 if problem.type == "min" else -1.0
 
     p = problem.nr_obj
-    warn_if_not_exact(problem, WeightedTchebycheff(np.ones(p), np.zeros(p)), "generic_upper_bound")
     if LB is None or UB is None:
         LB_problem, UB_problem = problem.get_bounds()
         LB = LB_problem if LB is None else LB

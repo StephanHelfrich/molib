@@ -1,8 +1,9 @@
 # own imports
 from molib.problems import traveling_salesman as tsp
 from molib.algorithms.approximations import approximate_convex_pareto_set as acPs
-from molib.core import Image
+from molib.core import solver_info
 from molib.core.quality_indicators import get_epsilon_convex_indicator
+from molib.scalarizations import WeightedSum
 
 import json
 import os
@@ -12,21 +13,7 @@ import datetime
 import func_timeout
 
 
-logging.basicConfig(format='%(asctime)s %(message)s', datefmt='%m/%d/%Y %I:%M:%S %p',level = logging.INFO)    
-class TravelingSalesman_Christofides_Specs(tsp.TravelingSalesman_Christofides):
-    def __init__(self, C):
-        super().__init__(C)
-        self.name = "Christofides"
-        self.calls_weighted_sum = 0
-        self.time_in_weighted_sum = 0
-
-    def weighted_sum(self, weights: list) -> Image:
-        self.calls_weighted_sum += 1   
-        start = datetime.datetime.now()
-        convexParetoSet = super().weighted_sum(weights)
-        end = datetime.datetime.now()
-        self.time_in_weighted_sum += (end-start).total_seconds() * 1000
-        return convexParetoSet
+logging.basicConfig(format='%(asctime)s %(message)s', datefmt='%m/%d/%Y %I:%M:%S %p',level = logging.INFO)
 
 def main(instance_name : str):
     dir_path = os.path.dirname(os.path.realpath(__file__))
@@ -43,7 +30,7 @@ def main(instance_name : str):
     }
     logging.info(f"Run instance " + instance["name"])
         
-    subroutines = [TravelingSalesman_Christofides_Specs]
+    subroutines = [(tsp.TravelingSalesman_Christofides,"Christofides")]
     convex_algorithms = [(acPs.DandY,"DandY"),(acPs.GridFPTAA,"Grid"),(acPs.FPTOAA,"OAA")]
     epsilons = [0.5,0.25,0.1]    
     nr_runs = 10
@@ -70,12 +57,12 @@ def main(instance_name : str):
 def get_convex_approximation_set(configuration):
     instance,subroutine,alg,eps,run = configuration
 
-    problem = subroutine(np.array(instance["cost matrix"]))
+    problem = subroutine[0](np.array(instance["cost matrix"]))
     result = {
-        "alpha" : problem.solution_quality_weighted_sum,
+        "alpha" : solver_info(problem, WeightedSum).guarantee.factor,
         "epsilon" : eps,
         "convex approximation algorithm": alg[1],
-        "subroutine": problem.name,
+        "subroutine": subroutine[1],
         "run" : run
         }
     
