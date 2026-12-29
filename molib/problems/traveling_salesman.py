@@ -42,7 +42,7 @@ class TravelingSalesman(Problem):
         self.UB = C.shape[0] * np.max(self.C[self.C > 0])
 
 
-class TravelingSalesman_DoubleTree(TravelingSalesman):
+class TravelingSalesmanDoubleTree(TravelingSalesman):
     @implements(WeightedSum, guarantee=Guarantee.multiplicative(2))
     def _solve_weighted_sum(self, s: WeightedSum) -> Image:
         weights = s.weights
@@ -82,7 +82,7 @@ class TravelingSalesman_DoubleTree(TravelingSalesman):
         return image
 
 
-class TravelingSalesman_refinedDoubleTree(TravelingSalesman):
+class TravelingSalesmanRefinedDoubleTree(TravelingSalesman):
     @implements(WeightedSum, guarantee=Guarantee.multiplicative(2))
     def _solve_weighted_sum(self, s: WeightedSum) -> Image:
         weights = s.weights
@@ -127,7 +127,7 @@ class TravelingSalesman_refinedDoubleTree(TravelingSalesman):
         return image
 
 
-class TravelingSalesman_Christofides(TravelingSalesman):
+class TravelingSalesmanChristofides(TravelingSalesman):
     def __init__(self, C):
         super().__init__(C)
 
@@ -155,7 +155,7 @@ class TravelingSalesman_Christofides(TravelingSalesman):
         image = Image(image, solution = tour)
         return image
 
-class Traveling_Salesman_as_MST(TravelingSalesman):
+class TravelingSalesmanSpanningTree(TravelingSalesman):
     """Minimum spanning trees instead of tours; its images are lower bounds for the images of tours."""
 
     @implements(WeightedSum)

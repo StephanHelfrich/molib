@@ -122,7 +122,7 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
     return convexParetoSet
 
 
-def DandY(problem: Problem, epsilon: float) -> Set[Image]:
+def diakonikolas_yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
     """General Approximation Algorithm of Diakonikolas and Yannakakis
 
     Obtain a multiobjective convex approximation set by the General Convex Approximation Algorithm of Diakonikolas and Yannakakis [1]_, [2]_.
@@ -210,7 +210,7 @@ def DandY(problem: Problem, epsilon: float) -> Set[Image]:
 
 
 
-def GridFPTAA(problem: Problem, epsilon : float) -> Set[Image]:
+def grid_approximation(problem: Problem, epsilon : float) -> Set[Image]:
     """General Approximation Algorithm of Helfrich
 
     Obtain a multiobjective convex approximation set by the General Convex Approximation Algorithm of Helfrich [1]_
@@ -281,7 +281,7 @@ def GridFPTAA(problem: Problem, epsilon : float) -> Set[Image]:
     return convexParetoSet
 
 
-def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
+def approximate_outer_approximation(problem: Problem, epsilon: float) -> Set[Image]:
     """General Approximation Algorithm of Helfrich via dual Benson
 
     Obtain a multiobjective convex approximation set by the General Convex Approximation Algorithm of Helfrich [1]_

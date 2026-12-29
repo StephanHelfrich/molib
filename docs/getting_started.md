@@ -5,18 +5,18 @@ explains what they return.
 
 ## A problem given by its images
 
-The simplest problem class, {class}`~molib.problems.image_set.ImageSet_withLexWS`, is defined by
+The simplest problem class, {class}`~molib.problems.image_set.ImageSetExact`, is defined by
 an explicit array of images (one row per feasible solution). Its solutions are the row indices.
 It solves every scalarization exactly by enumeration and is therefore well suited to try
 algorithms and to test them against brute force.
 
 ```python
 import numpy as np
-from molib.problems.image_set import ImageSet_withLexWS
+from molib.problems.image_set import ImageSetExact
 
 rng = np.random.default_rng(1)
 Y = rng.integers(1, 100, size=(80, 2)).astype(float)
-problem = ImageSet_withLexWS(Y, type="min")     # all objectives are minimized
+problem = ImageSetExact(Y, type="min")     # all objectives are minimized
 ```
 
 ## Extreme supported nondominated images

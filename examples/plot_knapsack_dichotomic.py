@@ -4,8 +4,8 @@ Extreme supported images of a biobjective knapsack problem
 
 The dichotomic search computes all extreme supported nondominated images of a biobjective
 knapsack problem with the exact dynamic programming solver of
-:class:`~molib.problems.knapsack.Knapsack_Exact`. The same search with the greedy solver of
-:class:`~molib.problems.knapsack.Knapsack_Greedy`, whose weighted sum guarantee is
+:class:`~molib.problems.knapsack.KnapsackExact`. The same search with the greedy solver of
+:class:`~molib.problems.knapsack.KnapsackGreedy`, whose weighted sum guarantee is
 multiplicative(2), returns other images; the convex epsilon indicator measures how well they
 approximate the exact ones.
 """
@@ -21,8 +21,8 @@ from molib.problems import knapsack as kp
 
 profits, weights, capacity = kp.get_knapsack_instance(40, 2, seed=3)
 
-exact = kp.Knapsack_Exact(profits, weights, capacity)
-greedy = kp.Knapsack_Greedy(profits, weights, capacity)
+exact = kp.KnapsackExact(profits, weights, capacity)
+greedy = kp.KnapsackGreedy(profits, weights, capacity)
 for problem in (exact, greedy):
     print(type(problem).__name__, [(i.scalarization.__name__, str(i.guarantee)) for i in available_solvers(problem)])
 

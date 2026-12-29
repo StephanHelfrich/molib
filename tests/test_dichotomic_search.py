@@ -4,7 +4,7 @@ import pytest
 from molib.algorithms.exact_methods import dichotomic_search
 from molib.core import implements
 from molib.scalarizations import WeightedSum
-from molib.problems.image_set import ImageSet_withLexWS
+from molib.problems.image_set import ImageSetExact
 
 from helpers import as_tuples, nondominated_set, random_images
 
@@ -27,7 +27,7 @@ def lower_left_convex_hull(N):
 @pytest.mark.parametrize("sense", ["min", "max"])
 def test_dichotomic_search(seed, sense):
     Y = random_images(80, 2, seed)
-    result = dichotomic_search(ImageSet_withLexWS(Y, type=sense))
+    result = dichotomic_search(ImageSetExact(Y, type=sense))
     if sense == "min":
         expected = lower_left_convex_hull(nondominated_set(Y))
     else:
@@ -38,12 +38,12 @@ def test_dichotomic_search(seed, sense):
 
 def test_dichotomic_search_contains_lexicographic_endpoints():
     Y = np.array([[2, 62], [5, 21], [15, 11], [50, 1], [3, 70], [60, 1]], dtype=float)
-    result = as_tuples(dichotomic_search(ImageSet_withLexWS(Y)))
+    result = as_tuples(dichotomic_search(ImageSetExact(Y)))
     assert (2.0, 62.0) in result and (50.0, 1.0) in result
 
 
 def test_dichotomic_search_number_of_weighted_sum_calls():
-    class Counting(ImageSet_withLexWS):
+    class Counting(ImageSetExact):
         calls = 0
 
         @implements(WeightedSum)
@@ -59,9 +59,9 @@ def test_dichotomic_search_number_of_weighted_sum_calls():
 
 def test_dichotomic_search_single_image():
     Y = np.array([[1, 1], [2, 3]], dtype=float)
-    assert as_tuples(dichotomic_search(ImageSet_withLexWS(Y))) == {(1.0, 1.0)}
+    assert as_tuples(dichotomic_search(ImageSetExact(Y))) == {(1.0, 1.0)}
 
 
 def test_dichotomic_search_requires_two_objectives():
     with pytest.raises(ValueError):
-        dichotomic_search(ImageSet_withLexWS(random_images(10, 3, seed=0)))
+        dichotomic_search(ImageSetExact(random_images(10, 3, seed=0)))

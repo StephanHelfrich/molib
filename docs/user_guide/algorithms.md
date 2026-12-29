@@ -6,10 +6,10 @@
 | {func}`~molib.algorithms.exact_methods.outer_approximation.dual_outer_approximation` | exact methods | weighted sum (exact) | all extreme supported nondominated images |
 | {func}`~molib.algorithms.exact_methods.generic_upper_bound.generic_upper_bound` | exact methods | weighted Tchebycheff, epsilon-constraint, or another one (exact) | all nondominated images; a representation with `approximation_thresholds` |
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.approximate_dichotomy` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set (two objectives) |
-| {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.DandY` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
-| {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.GridFPTAA` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
-| {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.FPTOAA` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
-| {func}`~molib.algorithms.approximations.approximate_pareto_set.Papadimitriou_and_Yannakakis` | approximations | {class}`gap problem <molib.scalarizations.Gap>` ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-approximation set |
+| {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.diakonikolas_yannakakis` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
+| {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.grid_approximation` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
+| {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.approximate_outer_approximation` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
+| {func}`~molib.algorithms.approximations.approximate_pareto_set.papadimitriou_yannakakis` | approximations | {class}`gap problem <molib.scalarizations.Gap>` ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-approximation set |
 
 All methods solve their scalarizations with {func}`~molib.core.solve.solve` and check first whether
 the problem provides a suitable solver. If the problem provides no solver for the scalarization,
@@ -67,13 +67,13 @@ objective function should be derived from {class}`~molib.scalarizations.Scalariz
 - `approximate_dichotomy`: C. Bazgan, A. Herzel, S. Ruzika, C. Thielen and D. Vanderpooten. "An
   Approximation Algorithm for a General Class of Parametric Optimization Problems." Journal of
   Combinatorial Optimization 43, 2022, pp. 1328-1358.
-- `DandY`: I. Diakonikolas. "Approximation of Multiobjective Optimization Problems." PhD thesis,
+- `diakonikolas_yannakakis`: I. Diakonikolas. "Approximation of Multiobjective Optimization Problems." PhD thesis,
   Columbia University, 2011.
-- `GridFPTAA`: S. Helfrich, A. Herzel, S. Ruzika and C. Thielen. "An Approximation Algorithm for a
+- `grid_approximation`: S. Helfrich, A. Herzel, S. Ruzika and C. Thielen. "An Approximation Algorithm for a
   General Class of Multi-Parametric Optimization Problems." Journal of Combinatorial Optimization 44,
   2022, pp. 1459-1494.
-- `FPTOAA`, an approximate variant of the dual outer approximation: S. Helfrich. "Approximation and
+- `approximate_outer_approximation`, an approximate variant of the dual outer approximation: S. Helfrich. "Approximation and
   Scalarization in Multiobjective Optimization." PhD thesis, RPTU Kaiserslautern-Landau.
-- `Papadimitriou_and_Yannakakis`: C. Papadimitriou and M. Yannakakis. "On the Approximability of
+- `papadimitriou_yannakakis`: C. Papadimitriou and M. Yannakakis. "On the Approximability of
   Trade-offs and Optimal Access of Web Sources." Proceedings of the 41st Annual IEEE Symposium on the
   Foundations of Computer Science (FOCS), 2000, pp. 86-92.

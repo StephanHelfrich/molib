@@ -60,7 +60,7 @@ class ImageSet(_EnumeratedProblem):
         return Image(self.Y[i], solution = i)
 
 
-class ImageSet_withLexWS(_EnumeratedProblem):
+class ImageSetExact(_EnumeratedProblem):
     """
         Problem that is given by an explicit list of points in the image space. The weighted sum solver returns an
         optimal image of a lexicographic version of the weighted sum scalarization. Hence, only supported

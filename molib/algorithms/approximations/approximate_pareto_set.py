@@ -20,7 +20,7 @@ from molib.core.problem import Problem
 from molib.core.solve import multiplicative_factor, solve
 from molib.scalarizations import Gap
 
-def Papadimitriou_and_Yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
+def papadimitriou_yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
     """General Approximation Algorithm of Papadimitriou and Yannakakis
 
     Obtain a multiobjective approximation set by the General Approximation Algorithm of Papadimitriou and Yannakakis presented in [1]_.

@@ -33,10 +33,10 @@ pip install -e .
 ```python
 import numpy as np
 from molib.algorithms.exact_methods import generic_upper_bound
-from molib.problems.image_set import ImageSet_withLexWS
+from molib.problems.image_set import ImageSetExact
 
 Y = np.random.default_rng(0).integers(1, 100, size=(60, 3)).astype(float)
-problem = ImageSet_withLexWS(Y)            # explicitly given images, minimization
+problem = ImageSetExact(Y)            # explicitly given images, minimization
 nondominated = generic_upper_bound(problem)
 ```
 
@@ -56,7 +56,7 @@ import numpy as np
 from molib.core import Guarantee, Image, Problem, implements
 from molib.scalarizations import WeightedSum
 
-class TravelingSalesman_DoubleTree(Problem):
+class TravelingSalesmanDoubleTree(Problem):
     def __init__(self, C: np.ndarray):
         '''
         C : ndarray of shape nr_cities x nr_cities x nr_obj specifying the distance matrices
@@ -169,11 +169,11 @@ for i,j in itertools.combinations(range(nr_cities),2):
 
 
 # build problem
-problem = TravelingSalesman_DoubleTree(C)
+problem = TravelingSalesmanDoubleTree(C)
 
 # obtain convex approximation set
 eps = 0.5
-convex_approximation_set = apc.FPTOAA(problem,eps)
+convex_approximation_set = apc.approximate_outer_approximation(problem,eps)
 
 ```
 

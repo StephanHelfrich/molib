@@ -1,5 +1,12 @@
 """Methods that compute approximation sets and convex approximation sets."""
-from .approximate_convex_pareto_set import DandY, FPTOAA, GridFPTAA, approximate_dichotomy
-from .approximate_pareto_set import Papadimitriou_and_Yannakakis
+from .approximate_convex_pareto_set import (approximate_dichotomy, approximate_outer_approximation,
+                                            diakonikolas_yannakakis, grid_approximation)
+from .approximate_pareto_set import papadimitriou_yannakakis
 
-__all__ = ["DandY", "FPTOAA", "GridFPTAA", "Papadimitriou_and_Yannakakis", "approximate_dichotomy"]
+__all__ = [
+    "approximate_dichotomy",
+    "approximate_outer_approximation",
+    "diakonikolas_yannakakis",
+    "grid_approximation",
+    "papadimitriou_yannakakis",
+]

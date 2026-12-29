@@ -5,7 +5,7 @@ from molib.algorithms.exact_methods import dual_outer_approximation
 from molib.core.linear_programming import max_last_coordinate_in_hull
 from molib.core.quality_indicators import (get_epsilon_convex_indicator,
                                            get_epsilon_convex_indicator_with_nondominated_set, get_epsilon_indicator)
-from molib.problems.image_set import ImageSet_withLexWS
+from molib.problems.image_set import ImageSetExact
 
 from helpers import nondominated_set, random_images
 
@@ -13,7 +13,7 @@ from helpers import nondominated_set, random_images
 def reference_sets(seed, p, sense):
     Y = random_images(40, p, seed)
     N = np.array(sorted(nondominated_set(Y, sense)))
-    ESN = np.array([np.asarray(y) for y in dual_outer_approximation(ImageSet_withLexWS(Y, type=sense))])
+    ESN = np.array([np.asarray(y) for y in dual_outer_approximation(ImageSetExact(Y, type=sense))])
     return N, ESN
 
 

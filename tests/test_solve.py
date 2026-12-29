@@ -8,7 +8,7 @@ from molib.algorithms.exact_methods import (dichotomic_search, dual_outer_approx
 from molib.core import (EXACT, Guarantee, GuaranteeNotSatisfiedError, Image, InexactSolverWarning, Problem,
                         ScalarizationResult, UnsupportedScalarizationError, available_solvers, implements, record_solves, solve,
                         solver_info)
-from molib.problems.image_set import ImageSet, ImageSet_withLexWS
+from molib.problems.image_set import ImageSet, ImageSetExact
 from molib.scalarizations import EpsilonConstraint, Gap, WeightedSum, WeightedTchebycheff
 
 from helpers import random_images
@@ -48,7 +48,7 @@ class BoundedSolverProblem(Problem):
 def test_registered_solvers_of_image_sets():
     Y = random_images(30, 3, seed=0)
     for problem, ws_guarantee in ((ImageSet(Y, solution_quality_weighted_sum=2), Guarantee.multiplicative(2)),
-                                  (ImageSet_withLexWS(Y), EXACT)):
+                                  (ImageSetExact(Y), EXACT)):
         infos = {info.scalarization: info for info in available_solvers(problem)}
         assert set(infos) == {WeightedSum, WeightedTchebycheff, EpsilonConstraint, Gap}
         assert infos[WeightedSum].guarantee == ws_guarantee
@@ -68,7 +68,7 @@ def test_solve_matches_brute_force(sense, scalarization):
             scalarization = WeightedTchebycheff(scalarization.weights, [100, 100, 100], 1e-6)
         if isinstance(scalarization, EpsilonConstraint):
             scalarization = EpsilonConstraint(0, [-np.inf, 40, 40])
-    problem = ImageSet_withLexWS(Y, type=sense)
+    problem = ImageSetExact(Y, type=sense)
     result = solve(problem, scalarization)
 
     feasible = scalarization.feasible(Y, sense)
@@ -83,7 +83,7 @@ def test_solve_matches_brute_force(sense, scalarization):
 
 def test_infeasible_epsilon_constraint():
     Y = random_images(20, 2, seed=2)
-    result = solve(ImageSet_withLexWS(Y), EpsilonConstraint(0, [np.inf, 0]))
+    result = solve(ImageSetExact(Y), EpsilonConstraint(0, [np.inf, 0]))
     assert not result.found and result.status == "infeasible" and result.value is None
 
 
@@ -108,7 +108,7 @@ def test_require_guarantee():
 
 
 def test_wrong_dimension_and_type():
-    problem = ImageSet_withLexWS(random_images(10, 2, seed=0))
+    problem = ImageSetExact(random_images(10, 2, seed=0))
     with pytest.raises(ValueError):
         solve(problem, WeightedSum([1, 1, 1]))
     with pytest.raises(TypeError):
@@ -129,7 +129,7 @@ def test_result_of_solver_with_dual_bound():
 
 
 def test_subclass_overrides_registered_solver():
-    class Inexact(ImageSet_withLexWS):
+    class Inexact(ImageSetExact):
         @implements(WeightedSum, guarantee=Guarantee.multiplicative(3))
         def _solve_weighted_sum(self, s):
             return super()._solve_weighted_sum(s)
@@ -143,15 +143,15 @@ def test_record_solves_counts_calls_of_algorithms():
     Y = random_images(200, 2, seed=5, high=1000)
     with record_solves() as outer:
         with record_solves() as log:
-            result = dichotomic_search(ImageSet_withLexWS(Y))
-        generic_upper_bound(ImageSet_withLexWS(Y), LB=Y.min(axis=0), UB=Y.max(axis=0))
+            result = dichotomic_search(ImageSetExact(Y))
+        generic_upper_bound(ImageSetExact(Y), LB=Y.min(axis=0), UB=Y.max(axis=0))
     assert log.nr_calls == 2 * len(result) - 1
     assert log.calls_by_scalarization() == {"WeightedSum": log.nr_calls}
     counts = outer.calls_by_scalarization()
     assert counts["WeightedSum"] == log.nr_calls and counts["WeightedTchebycheff"] > 0
     assert outer.total_runtime >= log.total_runtime >= 0
     # no logging outside of the block
-    solve(ImageSet_withLexWS(Y), WeightedSum([1, 1]))
+    solve(ImageSetExact(Y), WeightedSum([1, 1]))
     assert outer.nr_calls == sum(counts.values())
 
 
@@ -165,11 +165,11 @@ def test_exact_algorithms_warn_for_inexact_solvers(algorithm):
     assert len(caught) == 1 and caught[0].filename == __file__      # points to the caller
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        algorithm(ImageSet_withLexWS(Y))
+        algorithm(ImageSetExact(Y))
 
 
 def test_generic_upper_bound_warns_for_inexact_solver():
-    class InexactTchebycheff(ImageSet_withLexWS):
+    class InexactTchebycheff(ImageSetExact):
         @implements(WeightedTchebycheff, guarantee=Guarantee.none())
         def _solve_weighted_tchebycheff(self, s):
             return super()._solve_weighted_tchebycheff(s)
@@ -179,7 +179,7 @@ def test_generic_upper_bound_warns_for_inexact_solver():
         generic_upper_bound(InexactTchebycheff(Y))
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        generic_upper_bound(ImageSet_withLexWS(Y))
+        generic_upper_bound(ImageSetExact(Y))
 
 
 # --------------------------------------------------------------------------- missing solvers

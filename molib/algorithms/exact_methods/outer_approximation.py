@@ -31,7 +31,7 @@ from molib.core.solve import solve, check_exact_solver
 from molib.scalarizations import WeightedSum
 from molib.core.linear_programming import max_last_coordinate_in_hull
 from molib.algorithms._weight_set_polyhedron import image_halfspace, initial_outer_approximation
-from molib.core.kdTree import add_point, get_nearest, make_kd_tree
+from molib.core._kd_tree import add_point, get_nearest, make_kd_tree
 
 
 TOL = 1e-6
@@ -88,7 +88,7 @@ def dual_outer_approximation(problem:Problem) -> Set[Image]:
     # main loop
     vertices = oa.intersections.tolist()
 
-    # initialize list of investigated weights as kdTree with dimension number_criteria - 1
+    # initialize list of investigated weights as k-d tree with dimension number_criteria - 1
     L = make_kd_tree([[1/p for i in range(0, p -1)]],p-1)
 
     while len(vertices) > 0:
@@ -205,7 +205,7 @@ def dual_outer_approximation_double_description(problem:Problem) -> Set[Image]:
     # get extreme points of outer_approximation as list
     vertices = outer_approximation.intersections.tolist()
 
-    # initialize list of investigated weights as kdTree with dimension number_criteria - 1
+    # initialize list of investigated weights as k-d tree with dimension number_criteria - 1
     L = make_kd_tree([[1/p for i in range(0, p -1)]],p-1)
 
     while len(vertices) > 0: 
