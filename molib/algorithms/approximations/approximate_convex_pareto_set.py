@@ -16,11 +16,11 @@ For further information, see
 Helfrich, S. "Approximation and Scalarization in Multiobjective Optimization". PhD Thesis, RPTU Kaiserslautern-Landau.
 """
 import numpy as np
-from scipy.spatial import HalfspaceIntersection
 import math
 import itertools
 from typing import List,Set
 
+from molib.algorithms._weight_set_polyhedron import image_halfspace, initial_outer_approximation
 from molib.core.image import Image
 from molib.core.problem import Problem
 
@@ -69,9 +69,16 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
         weight = (image_r[0] - image_l[0]) / (image_l[1] - image_r[1])
         return weight
 
+    # weighted sum value for the weights (1, weight), negated for maximization problems such that
+    # smaller values are better
+    sign = 1 if problem.type == "min" else -1
+    def value(weight, image):
+        return sign * (image[0] + weight * image[1])
+
     convexParetoSet = set()
 
-    c = (epsilon * problem.LB) / (problem.solution_quality_weighted_sum * problem.UB)
+    # at most 1, such that the interval [c, 1/c] of weights is not empty
+    c = min(1.0, (epsilon * problem.LB) / (problem.solution_quality_weighted_sum * problem.UB))
 
     image_under_star = problem.weighted_sum([1, c])
     image_above_star = problem.weighted_sum([1, 1/c])
@@ -84,17 +91,26 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
     while len(Q) > 0:
         weight_l,weight_r,image_l,image_r = Q.pop(0)
 
-        if np.array([1,weight_r]) @ image_l <= np.array([1,weight_r]) @ image_r:
+        if value(weight_r,image_l) <= value(weight_r,image_r):
             convexParetoSet.add(image_l)
-        elif np.array([1,weight_l]) @ image_r <= np.array([1,weight_l]) @ image_l:
+        elif value(weight_l,image_r) <= value(weight_l,image_l):
             convexParetoSet.add(image_r)
         else:
             weight_m = mu(image_l,image_r)
-            if np.array([1,weight_m]) @ image_l <= (1 + epsilon) * ( (weight_r - weight_m) / (weight_r - weight_l) * (np.array([1,weight_l]) @ image_l ) + (weight_m - weight_l) / (weight_r - weight_l) * (np.array([1,weight_r]) @ image_r) ):
+            # interpolation of the values at weight_l and weight_r: up to the factor
+            # solution_quality_weighted_sum, a bound on the optimal value at weight_m
+            bound = ( (weight_r - weight_m) * value(weight_l,image_l) + (weight_m - weight_l) * value(weight_r,image_r) ) / (weight_r - weight_l)
+            if problem.type == "min":
+                close_enough = value(weight_m,image_l) <= (1 + epsilon) * bound
+            else:
+                # value and bound are negated: w^T y >= bound / (1 + epsilon)
+                close_enough = (1 + epsilon) * value(weight_m,image_l) <= bound
+
+            if close_enough:
                 convexParetoSet.add(image_l)
                 convexParetoSet.add(image_r)
             else:
-                image_m = problem.weighted_sum(weight_m)
+                image_m = problem.weighted_sum([1, weight_m])
                 Q = Q + [ (weight_l,weight_m,image_l,image_m),(weight_m,weight_r,image_m,image_r)  ]
 
     return convexParetoSet
@@ -311,43 +327,8 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
 
 
     ''' initialize outer approximation with initial solution'''
-    A = []
+    outer_approximation, v_max = initial_outer_approximation(problem, y)
 
-    if problem.type == "min":
-        A.append([-i + y[-1] for i in y[:-1]] + [1] + [-y[-1]])
-    if problem.type == "max":
-        A.append([i - y[-1] for i in y[:-1]] + [-1] + [y[-1]])
-
-    # add that the w's can only add up to 1
-    A.append([1 for _ in range(0, p-1)] + [0, -1])
-
-    # add w__i >= 0
-    for i in range(0, p-1):
-        A.append([0 for _ in range(i)] + [-1] + [0 for _ in range(i+1,p - 1)] + [0,0])
-        
-    if problem.type == "min":
-        # add that y >= 0
-        A.append([0 for i in range(0, p-1)] + [-1, 0])
-    elif problem.type == "max":
-        # add that y <= UB
-        A.append([0 for _ in range(p - 1)] + [1, -problem.UB])
-
-    # make A np array
-    A = np.array(A)
-
-    if problem.type == "min":
-        # determine interior point: take y = f(x,w)/2 and w = (1/K,...(1/K))
-        interior_point = np.full((p-1), 1/(p))
-        interior_point = np.append(interior_point, np.matmul(np.append(interior_point, 0), y)/2)
-        interior_point = np.array(interior_point)
-    elif problem.type == "max":
-        # determine interior point: take y = f(x,y) + (UB - f(x,w))/2 and w = (1/K,...(1/K))
-        interior_point = np.full((p-1), 1/(p))
-        interior_point = np.append(interior_point, np.matmul(np.append(interior_point, 0), y)/2 + problem.UB/2)
-        interior_point = np.array(interior_point)
-
-    outer_approximation = HalfspaceIntersection(A, interior_point, incremental=True)
-    
     # get extreme points of outer_approximation as list
     vertices = outer_approximation.intersections.tolist()
 
@@ -361,7 +342,7 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
         # check if vertex is subset of y == 0 or y == UB -> if yes, skip
         if next_vertex[-1] < TOL and problem.type == "min":
             continue
-        if next_vertex[-1] > problem.UB - TOL and problem.type == "max":
+        if next_vertex[-1] > v_max - TOL and problem.type == "max":
             continue
 
         # correct vertice
@@ -391,13 +372,8 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
         convexParetoSet.add(y)
         L.add(z)
 
-        # add hyperplane for obtained solution
-        if problem.type == "min":
-            # f(x,w) >= y for minimization
-            outer_approximation.add_halfspaces(np.array([ [-i + y[-1] for i in y[:-1]] + [1] + [-y[-1]] ] ))
-        elif problem.type == "max":
-            # f(x,w) <= y for maximization
-           outer_approximation.add_halfspaces(np.array([  [i - y[-1] for i in y[:-1]] + [-1] + [y[-1]] ] ))
+        # add halfspace for obtained solution
+        outer_approximation.add_halfspaces(np.array([image_halfspace(problem, y)]))
 
         vertices = outer_approximation.intersections.tolist()
 

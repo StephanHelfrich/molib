@@ -59,6 +59,17 @@ solve(problem, WeightedSum([1, 1]), require=Guarantee.multiplicative(2))
 If the solver of the problem does not provide the required guarantee,
 {class}`~molib.core.solve.GuaranteeNotSatisfiedError` is raised before the solver is called.
 
+The exact algorithms do not require a guarantee, but issue an
+{class}`~molib.core.solve.InexactSolverWarning` if the solver is not exact. To turn this warning into
+an error, use
+
+```python
+import warnings
+from molib.core import InexactSolverWarning
+
+warnings.simplefilter("error", InexactSolverWarning)
+```
+
 ## A posteriori quality
 
 A solver may return a {class}`~molib.core.solve.ScalarizationResult` with a dual bound, e.g. a MIP

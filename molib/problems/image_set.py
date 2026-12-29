@@ -41,7 +41,18 @@ class _EnumerationSolvers:
     def _solve_epsilon_constraint(self, s: EpsilonConstraint):
         i = s.best_index(self.Y, self.type)
         return None if i is None else Image(self.Y[i], solution=i)
-    
+
+    def gap(self, bounds):
+        """Exact gap routine: a nondominated image that satisfies the bounds, or None."""
+        sign = 1 if self.type == "min" else -1
+        oriented = sign * np.asarray(self.Y, dtype=float)
+        feasible = np.flatnonzero(np.all(oriented <= sign * np.asarray(bounds, dtype=float), axis=1))
+        if len(feasible) == 0:
+            return None
+        i = int(feasible[_lexargmin(oriented[feasible])])
+        return Image(self.Y[i], solution=i)
+
+
 class ImageSet(_EnumerationSolvers, Problem):
     """
         Problem instance is given by an explicit list of points in the image space,
@@ -58,6 +69,7 @@ class ImageSet(_EnumerationSolvers, Problem):
         self.UB = np.max(Y[Y>0])
  
         self.solution_quality_weighted_sum = solution_quality_weighted_sum
+        self.solution_quality_gap = 1
 
     def weighted_sum(self, weights: list) -> int:
         # print("run with ", weights)
@@ -74,9 +86,9 @@ class ImageSet(_EnumerationSolvers, Problem):
         image = Image(self.Y[i], solution = i)
         return image
 
-        @implements(WeightedSum, guarantee="solution_quality_weighted_sum")
-        def _solve_weighted_sum(self, s: WeightedSum) -> Image:
-            return self.weighted_sum(s.weights)
+    @implements(WeightedSum, guarantee="solution_quality_weighted_sum")
+    def _solve_weighted_sum(self, s: WeightedSum) -> Image:
+        return self.weighted_sum(s.weights)
 
 class ImageSet_withLexWS(_EnumerationSolvers, Problem):
     """
@@ -90,6 +102,7 @@ class ImageSet_withLexWS(_EnumerationSolvers, Problem):
         self.LB = np.min(Y[Y>0])
         self.UB = np.max(Y[Y>0])
         self.solution_quality_weighted_sum = 1
+        self.solution_quality_gap = 1
 
 
     def weighted_sum(self, weights: list) -> int:

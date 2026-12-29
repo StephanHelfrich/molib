@@ -31,7 +31,7 @@ def Papadimitriou_and_Yannakakis(problem: Problem, epsilon: float) -> Set[Image]
         and the attribute solution_quality_gap is set to the appropriate float value greater than or equal to one that is guaranteed by gap.
 
     epsilon : float
-        Indicates the additional loss on the guaranteed approximtion factor. Required to be greater than 1.
+        Indicates the additional loss on the guaranteed approximation factor. Required to be greater than 0.
 
 
     Returns
@@ -41,8 +41,9 @@ def Papadimitriou_and_Yannakakis(problem: Problem, epsilon: float) -> Set[Image]
 
     Notes
     -----
-        This function assumes that the method 'gap' of the problem objective is implemented and the attribute
-        solution_quality_gap is set to a foat value greater or equal to one.
+        This function assumes that the method 'gap' of the problem objective is implemented (see Problem.gap)
+        and the attribute solution_quality_gap is set to a float value greater or equal to one. It calls 'gap'
+        O((log(UB / LB) / epsilon)^nr_obj) times.
 
 
     Raises
@@ -56,14 +57,19 @@ def Papadimitriou_and_Yannakakis(problem: Problem, epsilon: float) -> Set[Image]
     Proceedings of the 41st Annual IEEE Symposium on the Foundations of Computer Science (FOCS), IEEE, 2000, 86-92
     """
 
-    K = int(math.ceil(math.log( problem.UB / problem.LB, base = 1 + epsilon)) ) 
+    LB, UB = float(problem.LB), float(problem.UB)
+    K = int(math.ceil(math.log(UB / LB, 1 + epsilon)))
 
-    
+    # grid LB = b_0 < ... < b_K with b_K >= UB: every value in [LB, UB] lies between two
+    # consecutive grid points, whose ratio is 1 + epsilon
+    grid = [(1 + epsilon)**k * LB for k in range(K + 1)]
+    grid[-1] = max(grid[-1], UB)
+
     approximation_set = set()
 
-    for bound_exp in itertools.product(range(K), repeat = problem.nr_obj):
-        bounds = [ (1 + epsilon)**bound_exp[i] * problem.LB for i in range(problem.nr_obj)]
-        image = problem.gap(bounds)
-        approximation_set.add(image)
+    for bounds in itertools.product(grid, repeat = problem.nr_obj):
+        image = problem.gap(list(bounds))
+        if image is not None:
+            approximation_set.add(image)
 
     return approximation_set

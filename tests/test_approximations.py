@@ -1,0 +1,103 @@
+"""Tests of the approximation algorithms: every algorithm has to respect its guarantee."""
+import numpy as np
+import pytest
+
+from molib.algorithms.approximations.approximate_convex_pareto_set import (DandY, FPTOAA, GridFPTAA,
+                                                                           approximate_dichotomy)
+from molib.algorithms.approximations.approximate_pareto_set import Papadimitriou_and_Yannakakis
+from molib.core.quality_indicators import get_epsilon_convex_indicator, get_epsilon_indicator
+from molib.problems import knapsack as kp, traveling_salesman as tsp
+from molib.problems.image_set import ImageSet, ImageSet_withLexWS
+
+from helpers import nondominated_set, random_images
+
+
+def image_set(Y, sense, alpha, seed=0):
+    np.random.seed(seed)        # ImageSet returns a random image within the factor alpha
+    return ImageSet_withLexWS(Y, sense) if alpha == 1 else ImageSet(Y, sense, alpha)
+
+
+def assert_convex_approximation(result, Y, sense, factor):
+    assert get_epsilon_convex_indicator(result, Y, sense) <= factor * (1 + 1e-9)
+
+
+@pytest.mark.parametrize("sense", ["min", "max"])
+@pytest.mark.parametrize("alpha", [1, 2])
+@pytest.mark.parametrize("seed", range(10))
+def test_approximate_dichotomy(sense, alpha, seed):
+    Y = random_images(30, 2, seed)
+    result = approximate_dichotomy(image_set(Y, sense, alpha), 0.1)
+    assert_convex_approximation(result, Y, sense, 1.1 * alpha)
+
+
+@pytest.mark.parametrize("sense", ["min", "max"])
+def test_approximate_dichotomy_large_epsilon(sense):
+    # epsilon * LB / UB > 1: the interval of weights must not be reversed
+    Y = np.array([[2.0, 3.0], [3.0, 2.0]])
+    assert_convex_approximation(approximate_dichotomy(image_set(Y, sense, 1), 4), Y, sense, 5)
+
+
+@pytest.mark.parametrize("sense", ["min", "max"])
+@pytest.mark.parametrize("p", [2, 3])
+@pytest.mark.parametrize("alpha", [1, 2, 3])
+@pytest.mark.parametrize("seed", range(5))
+def test_fptoaa_with_tight_bounds(sense, p, alpha, seed):
+    # ImageSet sets UB to the largest entry of Y
+    Y = random_images(30, p, seed)
+    result = FPTOAA(image_set(Y, sense, alpha), 0.25)
+    assert_convex_approximation(result, Y, sense, 1.25 * alpha)
+
+
+@pytest.mark.parametrize("sense", ["min", "max"])
+@pytest.mark.parametrize("algorithm", [GridFPTAA, DandY])
+def test_grid_algorithms(algorithm, sense):
+    Y = random_images(30, 2, seed=2, high=10)
+    assert_convex_approximation(algorithm(image_set(Y, sense, 2), 0.5), Y, sense, 3)
+
+
+def test_knapsack_and_traveling_salesman():
+    profits, weights, capacity = kp.get_knapsack_instance(10, 2, seed=0)
+    exact = FPTOAA(kp.Knapsack_Exact(profits, weights, capacity), 0.1)
+    greedy = kp.Knapsack_Greedy(profits, weights, capacity)
+    for algorithm in (FPTOAA, approximate_dichotomy):
+        # exact is a 1.1-convex approximation set, greedy a 2 * 1.1-convex approximation set
+        assert get_epsilon_convex_indicator(algorithm(greedy, 0.1), exact, "max") <= 2.2 + 1e-9
+
+    C, _ = tsp.get_traveling_salesman_instance(7, 2, seed=0)
+    lower_bound = FPTOAA(tsp.Traveling_Salesman_as_MST(C), 0.1)
+    for problem in (tsp.TravelingSalesman_DoubleTree(C), tsp.TravelingSalesman_refinedDoubleTree(C),
+                    tsp.TravelingSalesman_Christofides(C)):
+        tours = FPTOAA(problem, 0.1)
+        assert all(sorted(y.solutions[0][:-1]) == list(range(7)) for y in tours)
+        # double tree tours cost at most twice the minimum spanning tree, Christofides less
+        assert get_epsilon_convex_indicator(tours, lower_bound, "min") <= 2.2 + 1e-9
+
+
+# ---------------------------------------------------------------------- Papadimitriou, Yannakakis
+@pytest.mark.parametrize("sense", ["min", "max"])
+@pytest.mark.parametrize("p", [2, 3])
+@pytest.mark.parametrize("seed", range(5))
+def test_papadimitriou_yannakakis(sense, p, seed):
+    Y = random_images(30, p, seed)
+    N = nondominated_set(Y, sense)
+    result = Papadimitriou_and_Yannakakis(ImageSet_withLexWS(Y, sense), 0.25)
+    assert get_epsilon_indicator(result, N, sense) <= 1.25 + 1e-9
+
+
+@pytest.mark.parametrize("sense", ["min", "max"])
+def test_papadimitriou_yannakakis_attains_bounds(sense):
+    # the grid has to cover LB and UB in every objective
+    Y = np.array([[1.0, 100.0], [100.0, 1.0]])
+    assert len(Papadimitriou_and_Yannakakis(ImageSet_withLexWS(Y, sense), 0.5)) == 2
+    single = np.array([[5.0, 5.0]])
+    assert len(Papadimitriou_and_Yannakakis(ImageSet_withLexWS(single, sense), 0.5)) == 1
+
+
+def test_gap_of_image_set():
+    Y = np.array([[1.0, 4.0], [2.0, 2.0], [2.0, 3.0]])
+    problem = ImageSet_withLexWS(Y, "min")
+    assert problem.gap([2, 3]).tolist() == [2, 2]
+    assert problem.gap([1, 3]) is None
+    problem = ImageSet_withLexWS(Y, "max")
+    assert problem.gap([2, 2]).tolist() == [2, 3]
+    assert problem.gap([2, 4]) is None

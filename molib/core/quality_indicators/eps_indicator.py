@@ -40,14 +40,13 @@ def get_epsilon_indicator(images: Set[Image], Y_N: Set[Image], type: str) -> flo
     solutions = list(images)
     exact_solutions = list(Y_N)
 
-    nr_obj = len(solutions)
     approx_quality = 1
     for exact_sol in exact_solutions:
         # find best solution wrt approximation
         min_approx = float('inf')
         for sol in solutions:
             alpha = 1
-            for k in range(nr_obj):
+            for k in range(len(exact_sol)):
                 if type == "min":
                     if sol[k] / exact_sol[k] > alpha:
                         alpha = sol[k] / exact_sol[k]

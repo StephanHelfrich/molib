@@ -392,7 +392,7 @@ def get_traveling_salesman_instance(nr_cities: int, nr_obj:int, bounds = [0,3163
     '''
 
     np.random.seed(seed)
-    locations = np.random.random_integers(bounds[0],bounds[1], size = [nr_cities,2,nr_obj])
+    locations = np.random.randint(bounds[0],bounds[1] + 1, size = [nr_cities,2,nr_obj])
     C = np.zeros([nr_cities,nr_cities,nr_obj])
 
     for i,j in itertools.combinations(range(nr_cities),2):

@@ -20,9 +20,11 @@ additional attribute `solutions`.
 | {class}`~molib.problems.image_set.ImageSet` | min or max | as above, but a random image within the factor `solution_quality_weighted_sum` for the weighted sum | multiplicative (default 2) |
 | {class}`~molib.problems.knapsack.Knapsack_Exact` | max | weighted sum (dynamic programming) | exact |
 | {class}`~molib.problems.knapsack.Knapsack_Greedy` | max | weighted sum (greedy) | multiplicative(2) |
-| `TravelingSalesman_*` | min | weighted sum (Gurobi, double tree, Christofides, ...) | depends on the class |
+| `TravelingSalesman_*` | min | weighted sum (double tree, Christofides, ...) | depends on the class |
 
-The image set problems are mainly intended for experiments and tests: they solve every
+The image set problems also provide an exact `gap` routine for
+{func}`~molib.algorithms.approximations.approximate_pareto_set.Papadimitriou_and_Yannakakis`.
+They are mainly intended for experiments and tests: they solve every
 scalarization by enumeration, so results can be compared with brute force.
 
 ```python

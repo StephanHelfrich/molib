@@ -8,13 +8,17 @@
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.approximate_dichotomy` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set (two objectives) |
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.GridFPTAA` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.FPTOAA` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
-| {func}`~molib.algorithms.approximations.approximate_pareto_set.Papadimitriou_and_Yannakakis` | approximations | gap problem | $(1+\varepsilon)$-approximation set |
+| {func}`~molib.algorithms.approximations.approximate_pareto_set.Papadimitriou_and_Yannakakis` | approximations | gap problem ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-approximation set |
 
 The exact methods solve their scalarizations with {func}`~molib.core.solve.solve`. The
 approximation algorithms still call the method `weighted_sum` of the problem directly and read
-the factor $\alpha$ from `solution_quality_weighted_sum`.
+the factor $\alpha$ from `solution_quality_weighted_sum`. `Papadimitriou_and_Yannakakis` calls
+{meth}`~molib.core.problem.Problem.gap` and reads $\alpha$ from `solution_quality_gap`.
 
 ## Exact methods
+
+The exact methods issue an {class}`~molib.core.solve.InexactSolverWarning` if the solver of the
+problem is not exact, and then continue with the images that this solver returns.
 
 The **dichotomic search** of Aneja and Nair (1979) and the **dual outer approximation** of
 Ehrgott, Löhne and Shao (2012) and Bökler and Mutzel (2015) assume that the weighted sum solver

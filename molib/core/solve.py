@@ -24,6 +24,7 @@ import contextlib
 import contextvars
 import math
 import time
+import warnings
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Tuple, Union
 
@@ -40,10 +41,12 @@ __all__ = [
     "SolveLog",
     "UnsupportedScalarizationError",
     "GuaranteeNotSatisfiedError",
+    "InexactSolverWarning",
     "implements",
     "solve",
     "solver_info",
     "available_solvers",
+    "warn_if_not_exact",
     "record_solves",
 ]
 
@@ -56,6 +59,10 @@ class UnsupportedScalarizationError(NotImplementedError):
 
 class GuaranteeNotSatisfiedError(ValueError):
     """The solver of the problem does not provide the required guarantee."""
+
+
+class InexactSolverWarning(UserWarning):
+    """An exact algorithm runs with a solver that does not guarantee optimal solutions."""
 
 
 # ---------------------------------------------------------------------------
@@ -242,6 +249,20 @@ def solver_info(problem, scalarization: Scalarization) -> Optional[SolverInfo]:
 def available_solvers(problem) -> List[SolverInfo]:
     """All solvers of the problem (registered ones first), with resolved guarantees."""
     return [info.resolve(problem) for info, _ in _all_solvers(problem)]
+
+
+def warn_if_not_exact(problem, scalarization: Scalarization, algorithm: str) -> None:
+    """Issue an InexactSolverWarning if the solver that ``solve`` would use is not exact.
+
+    Exact algorithms call this function once at the start. It must be called directly by the
+    algorithm, so that the warning points to the line that called the algorithm.
+    """
+    info = solver_info(problem, scalarization)
+    if info is not None and not info.guarantee.is_exact:
+        warnings.warn(
+            f"{algorithm} requires an exact solver for {type(scalarization).__name__}, but solver "
+            f"{info.name!r} of {type(problem).__name__} guarantees {info.guarantee}; the result may "
+            f"be incomplete or contain other images", InexactSolverWarning, stacklevel=3)
 
 
 # ---------------------------------------------------------------------------

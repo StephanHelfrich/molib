@@ -24,7 +24,11 @@ In this article, we propose a polynomial-time algorithm to compute convex approx
 
 ## Dependencies
 
-Dependencies can be found in requirements.txt
+Molib requires Python 3.10 or newer, NumPy, SciPy and NetworkX (see `pyproject.toml`). Install it from the repository with
+
+```bash
+pip install -e .
+```
 
 ## Example Usage
 
@@ -33,8 +37,11 @@ Combinatorial optimization problems are represented as objects create by the cla
 The following example initializes the symmetric metric traveling salesman problem with the double tree heuristic as an approximate algorithm for the weighted sum scalarization. Here, the attribute `solution_quality_weighted_sum = 2` specifies that the double tree heurstics always returns a 2-approximate Hamiltonian cycle for the single-objective symmetric metric traveling salesman problem induced by the weighted sum scalarization of the given weight vector `weights`. The class `Image`simply wrapps a numpy.ndarray to allow storing underlying solutions as attributes.
 
 ```python
+from collections import defaultdict, deque
+
+import numpy as np
+
 from molib.core import Problem, Image
-import itertools
 
 class TravelingSalesman_DoubleTree(Problem):
     def __init__(self, C: np.ndarray):
@@ -134,10 +141,11 @@ All implemented general approximation methods require an object of the class Pro
 from molib.algorithms.approximations import approximate_convex_pareto_set as apc
 
 # create random instance for 3-objective symmetric metric tsp
-import numpy as np # to create random instance
+import itertools
 
-np.random.seed(seed)
-locations = np.random.random_integers(0,1000, size = [40,2,3])
+nr_cities, nr_obj = 10, 3
+rng = np.random.default_rng(0)
+locations = rng.integers(0, 1000, size = [nr_cities,2,nr_obj], endpoint = True)
 C = np.zeros([nr_cities,nr_cities,nr_obj])
 for i,j in itertools.combinations(range(nr_cities),2):
     #calculate eucl_dist
@@ -152,8 +160,8 @@ for i,j in itertools.combinations(range(nr_cities),2):
 problem = TravelingSalesman_DoubleTree(C)
 
 # obtain convex approxiamtion set
-eps = 0.1
-convex_approximation_set = apc.GridFPTAA(problem,eps)
+eps = 0.5
+convex_approximation_set = apc.FPTOAA(problem,eps)
 
 ```
 
@@ -171,7 +179,7 @@ All experiments have been performed on a computer server equipped with two Intel
 
 ## Replicating
 
-To replicate the results in Figure 1 and Figure 2, run `run_tsp.py` and `run_knapsack.py`, respectively.
+To replicate the results in Figure 1 and Figure 2, install the additional dependency with `pip install -e ".[experiments]"` and run `run_knapsack.py` and `run_tsp.py`, respectively.
 
 ## References
 

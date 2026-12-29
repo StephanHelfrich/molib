@@ -1,9 +1,12 @@
+import warnings
+
 import numpy as np
 import pytest
 
-from molib.algorithms.exact_methods import dichotomic_search, generic_upper_bound
-from molib.core import (EXACT, Guarantee, GuaranteeNotSatisfiedError, Image, Problem, ScalarizationResult,
-                        UnsupportedScalarizationError, available_solvers, implements, record_solves, solve,
+from molib.algorithms.exact_methods import (dichotomic_search, dual_outer_approximation,
+                                            dual_outer_approximation_double_description, generic_upper_bound)
+from molib.core import (EXACT, Guarantee, GuaranteeNotSatisfiedError, Image, InexactSolverWarning, Problem,
+                        ScalarizationResult, UnsupportedScalarizationError, available_solvers, implements, record_solves, solve,
                         solver_info)
 from molib.problems.image_set import ImageSet, ImageSet_withLexWS
 from molib.scalarizations import EpsilonConstraint, WeightedSum, WeightedTchebycheff
@@ -48,6 +51,7 @@ def test_registered_solvers_of_image_sets():
         infos = {info.scalarization: info for info in available_solvers(problem)}
         assert set(infos) == {WeightedSum, WeightedTchebycheff, EpsilonConstraint}
         assert infos[WeightedSum].guarantee == ws_guarantee
+        assert infos[WeightedSum].name == "_solve_weighted_sum"     # not the legacy adapter
         assert infos[WeightedTchebycheff].guarantee == EXACT
 
 
@@ -147,3 +151,30 @@ def test_record_solves_counts_calls_of_algorithms():
     # no logging outside of the block
     solve(ImageSet_withLexWS(Y), WeightedSum([1, 1]))
     assert outer.nr_calls == sum(counts.values())
+
+
+# --------------------------------------------------------------------------- inexact solvers
+@pytest.mark.parametrize("algorithm", [dichotomic_search, dual_outer_approximation,
+                                       dual_outer_approximation_double_description])
+def test_exact_algorithms_warn_for_inexact_solvers(algorithm):
+    Y = random_images(30, 2, seed=0)
+    with pytest.warns(InexactSolverWarning, match=algorithm.__name__) as caught:
+        assert algorithm(LegacyProblem(Y, quality=1.5))
+    assert len(caught) == 1 and caught[0].filename == __file__      # points to the caller
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        algorithm(ImageSet_withLexWS(Y))
+
+
+def test_generic_upper_bound_warns_for_inexact_solver():
+    class InexactTchebycheff(ImageSet_withLexWS):
+        @implements(WeightedTchebycheff, guarantee=Guarantee.none())
+        def _solve_weighted_tchebycheff(self, s):
+            return self.weighted_tchebycheff(s.weights, s.reference_point, s.augmentation)
+
+    Y = random_images(30, 2, seed=0)
+    with pytest.warns(InexactSolverWarning, match="generic_upper_bound"):
+        generic_upper_bound(InexactTchebycheff(Y))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        generic_upper_bound(ImageSet_withLexWS(Y))

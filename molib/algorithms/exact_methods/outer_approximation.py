@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""
+r"""
 ==========================================================================================
 General Exact Methods to obtain all optimal image sets for the weighted sum scalarization.
 ==========================================================================================
@@ -23,25 +23,25 @@ M. Ehrgott, A. L ohne, and L. Shao. "A dual variant of Benson's outer approx-
 imation algorithm for multiple objective linear programming."
 Journal of Global Optimization, 52(4):757-778, 2012.
 """
-import sys
 import numpy as np
-from scipy.spatial import HalfspaceIntersection, ConvexHull
-from typing import List,Set,Tuple
+from scipy.spatial import ConvexHull
+from typing import Set
 
 from molib.core.image import Image
 from molib.core.problem import Problem
-from molib.core.solve import solve
+from molib.core.solve import solve, warn_if_not_exact
 from molib.scalarizations import WeightedSum
 from molib.core.linear_programming import max_last_coordinate_in_hull
 
 
+from molib.algorithms._weight_set_polyhedron import image_halfspace, initial_outer_approximation
 from molib.core.kdTree import make_kd_tree,get_nearest,add_point
 
 
 TOL = 1e-6
 
 def dual_outer_approximation(problem:Problem) -> Set[Image]:
-    """dual varaint of Benson's Outer Approximation Algorithm
+    r"""dual varaint of Benson's Outer Approximation Algorithm
 
     Obtain an optimal solution set by the dual variant of Benson's Outer Approxiamtion Algorithm presented in Bökler et al. [1]_. 
     
@@ -51,8 +51,8 @@ def dual_outer_approximation(problem:Problem) -> Set[Image]:
     Parameters
     ----------
     problem : Problem
-        The instance of a mo problem for which the optimal solution set for the weighted sum scalarization should be calculated. It is required that the method 'weighted_sum' is implemented 
-        and the attribute 'solution_quality_weighted_sum' is set to 1.
+        The instance of a mo problem for which the optimal solution set for the weighted sum scalarization should be calculated. It is required that the problem provides an exact solver 
+        for ``WeightedSum``; otherwise, an InexactSolverWarning is issued and the result need not be optimal.
 
 
     Returns
@@ -86,6 +86,7 @@ def dual_outer_approximation(problem:Problem) -> Set[Image]:
     # compute important constants
 
     p = problem.nr_obj
+    warn_if_not_exact(problem, WeightedSum([1 for _ in range(p)]), "dual_outer_approximation")
 
     supported_images = set()
 
@@ -93,43 +94,7 @@ def dual_outer_approximation(problem:Problem) -> Set[Image]:
     supported_images.add(y)
 
     ''' initialize outer approximation with initial solution'''
-    A = []
-
-    if problem.type == "min":
-        A.append([-i + y[-1] for i in y[:-1]] + [1] + [-y[-1]])
-    if problem.type == "max":
-        A.append([i - y[-1] for i in y[:-1]] + [-1] + [y[-1]])
-
-    # add that the w's can only add up to 1
-    A.append([1 for _ in range(0, p-1)] + [0, -1])
-
-    # add w__i >= 0
-    for i in range(0, p-1):
-        A.append([0 for _ in range(i)] + [-1] + [0 for _ in range(i+1,p - 1)] + [0,0])
-        
-    if problem.type == "min":
-        # add that y >= 0
-        A.append([0 for i in range(0, p-1)] + [-1, 0])
-    elif problem.type == "max":
-        # add that y <= UB
-        A.append([0 for _ in range(p - 1)] + [1, -problem.UB])
-
-    # make A np array
-    A = np.array(A)
-
-
-    if problem.type == "min":
-        # determine interior point: take y = f(x,w)/2 and w = (1/K,...(1/K))
-        interior_point = np.full((p-1), 1/(p))
-        interior_point = np.append(interior_point, np.matmul(np.append(interior_point, 1/(p)), y) / 2)
-        interior_point = np.array(interior_point)
-    elif problem.type == "max":
-        # determine interior point: take y = f(x,w) + (UB - f(x,w))/2 and w = (1/K,...(1/K))
-        interior_point = np.full((p-1), 1/(p))
-        interior_point = np.append(interior_point, (np.matmul(np.append(interior_point, 1/(p)), y) + problem.UB) / 2)
-        interior_point = np.array(interior_point)
-
-    oa = HalfspaceIntersection(A, interior_point, incremental=True)
+    oa, v_max = initial_outer_approximation(problem, y)
 
     ''' main loop ''' 
     vertices = oa.intersections.tolist()
@@ -150,7 +115,7 @@ def dual_outer_approximation(problem:Problem) -> Set[Image]:
         if next_vertex[-1] <= TOL and problem.type == "min":
             #skip vertex because it is vertex on lower boundary
             continue
-        if next_vertex[-1] >= problem.UB - TOL and problem.type == "max":
+        if next_vertex[-1] >= v_max - TOL and problem.type == "max":
             # skip vertex becaues it is vertex aon upper boundary
             # print('skip vertex because its upper boundary vertex')
             continue
@@ -183,13 +148,7 @@ def dual_outer_approximation(problem:Problem) -> Set[Image]:
             continue
         
         # add halfspace to outer approximation
-        if problem.type == "min":
-            halfspace = [  obj_values[-1] - i for i in obj_values[:-1] ] + [1,-obj_values[-1]]
-        elif problem.type == "max":
-            halfspace = [  -obj_values[-1] + i for i in obj_values[:-1] ] + [-1,obj_values[-1]]
-        else:
-            print('somethings wrong')
-        oa.add_halfspaces(np.array([halfspace]))
+        oa.add_halfspaces(np.array([image_halfspace(problem, obj_values)]))
         vertices = oa.intersections.tolist() # better routine needed to avoid redundant tests!!!
 
     oa.close()
@@ -197,7 +156,7 @@ def dual_outer_approximation(problem:Problem) -> Set[Image]:
 
 
 def dual_outer_approximation_double_description(problem:Problem) -> Set[Image]:
-    """double description cariant of dual varaint of Benson's Outer Approximation Algorithm
+    r"""double description variant of dual varaint of Benson's Outer Approximation Algorithm
 
     Obtain an optimal solution set by the dual variant of Benson's Outer Approxiamtion Algorithm presented in Bökler et al. [1]_. 
     
@@ -207,8 +166,8 @@ def dual_outer_approximation_double_description(problem:Problem) -> Set[Image]:
     Parameters
     ----------
     problem : Problem
-        The instance of a mo problem for which the optimal solution set for the weighted sum scalarization should be calculated. It is required that the method 'weighted_sum' is implemented 
-        and the attribute 'solution_quality_weighted_sum' is set to 1.
+        The instance of a mo problem for which the optimal solution set for the weighted sum scalarization should be calculated. It is required that the problem provides an exact solver 
+        for ``WeightedSum``; otherwise, an InexactSolverWarning is issued and the result need not be optimal.
 
 
     Returns
@@ -242,13 +201,19 @@ def dual_outer_approximation_double_description(problem:Problem) -> Set[Image]:
     def distanzConvexHull(points, point):
         # points: np.array of dimension (nr_point, nr_criteria)
         # point: np.array of dimension [nr_criteria,]
-        # output: maximum of the last coordinate over conv(points) with the remaining coordinates
-        # fixed to point[:-1], or None if there is no such point (linear program, scipy/HiGHS)
-        return max_last_coordinate_in_hull(points, np.asarray(point, dtype=float)[:points.shape[1] - 1])
+        # output: maximum (minimum for maximization problems) of the last coordinate over
+        # conv(points) with the remaining coordinates fixed to point[:-1], or None if there is no
+        # such point (linear program, scipy/HiGHS)
+        prefix = np.asarray(point, dtype=float)[:-1]
+        if problem.type == "min":
+            return max_last_coordinate_in_hull(points, prefix)
+        value = max_last_coordinate_in_hull(np.c_[points[:, :-1], -points[:, -1]], prefix)
+        return None if value is None else -value
 
     # compute important constants
 
     p = problem.nr_obj
+    warn_if_not_exact(problem, WeightedSum([1 for _ in range(p)]), "dual_outer_approximation_double_description")
 
     supported_images = set()
 
@@ -256,43 +221,8 @@ def dual_outer_approximation_double_description(problem:Problem) -> Set[Image]:
     supported_images.add(y)
 
     ''' initialize outer approximation with initial solution'''
-    A = []
+    outer_approximation, v_max = initial_outer_approximation(problem, y)
 
-    if problem.type == "min":
-        A.append([-i + y[-1] for i in y[:-1]] + [1] + [-y[-1]])
-    if problem.type == "max":
-        A.append([i - y[-1] for i in y[:-1]] + [-1] + [y[-1]])
-
-    # add that the w's can only add up to 1
-    A.append([1 for _ in range(0, p-1)] + [0, -1])
-
-    # add w__i >= 0
-    for i in range(0, p-1):
-        A.append([0 for _ in range(i)] + [-1] + [0 for _ in range(i+1,p - 1)] + [0,0])
-        
-    if problem.type == "min":
-        # add that y >= 0
-        A.append([0 for i in range(0, p-1)] + [-1, 0])
-    elif problem.type == "max":
-        # add that y <= UB
-        A.append([0 for _ in range(p - 1)] + [1, -problem.UB])
-
-    # make A np array
-    A = np.array(A)
-
-    if problem.type == "min":
-        # determine interior point: take y = f(x,w)/2 and w = (1/K,...(1/K))
-        interior_point = np.full((p-1), 1/(p))
-        interior_point = np.append(interior_point, np.matmul(np.append(interior_point, 0), y)/2)
-        interior_point = np.array(interior_point)
-    elif problem.type == "max":
-        # determine interior point: take y = f(x,y) + (UB - f(x,w))/2 and w = (1/K,...(1/K))
-        interior_point = np.full((p-1), 1/(p))
-        interior_point = np.append(interior_point, np.matmul(np.append(interior_point, 0), y)/2 + problem.UB/2)
-        interior_point = np.array(interior_point)
-
-    outer_approximation = HalfspaceIntersection(A, interior_point, incremental=True)
-    
     ''' initalize inner approximation with initial solution -> syipy.spatial class ConvexHull to reduce number of points given to lp solver'''
 
     if problem.type == "min":
@@ -302,9 +232,9 @@ def dual_outer_approximation_double_description(problem:Problem) -> Set[Image]:
             I.append( [0 for _ in range(i)] + [1] + [0 for _ in range(i+1, p-1)] + [0] )
         
     elif problem.type == "max":
-        I = [ [0 for _ in range(p - 1)] + [problem.UB] ]
+        I = [ [0 for _ in range(p - 1)] + [v_max] ]
         for i in range(p -1):
-            I.append( [0 for _ in range(i)] + [1] + [0 for _ in range(i+1, p-1)] + [problem.UB] )
+            I.append( [0 for _ in range(i)] + [1] + [0 for _ in range(i+1, p-1)] + [v_max] )
 
     # add point implied by found image y
     I.append([  1/p for _ in range(p -1) ] +  [sum(i for i in y)/( p)] )
@@ -313,8 +243,6 @@ def dual_outer_approximation_double_description(problem:Problem) -> Set[Image]:
 
 
     ''' main loop ''' 
-    print('Start outer approximation....')
-
     # get extreme points of outer_approximation as list
     vertices = outer_approximation.intersections.tolist()
 
@@ -326,12 +254,9 @@ def dual_outer_approximation_double_description(problem:Problem) -> Set[Image]:
 
         if next_vertex[-1] < TOL and problem.type == "min":
             continue
-        if next_vertex[-1] > problem.UB - TOL and problem.type == "max":
+        if next_vertex[-1] > v_max - TOL and problem.type == "max":
             continue
         
-        if already_checked(next_vertex):
-            continue
-
         # correct vertice
         for i in range(len(next_vertex)-1):
             if next_vertex[i] < 0:
@@ -339,10 +264,13 @@ def dual_outer_approximation_double_description(problem:Problem) -> Set[Image]:
             elif next_vertex[i] > 1:
                 next_vertex[i] = 1
 
+        if already_checked(next_vertex,L):
+            continue
+
         # check distance to inner approximation
         distance = distanzConvexHull(inner_approximation.points[inner_approximation.vertices] ,  np.array(next_vertex))
         
-        if abs(distance - next_vertex[-1]) < TOL:
+        if distance is not None and abs(distance - next_vertex[-1]) < TOL:
             #approximation error is alrady achive a vertice -> go to next vertice
             continue
 
@@ -354,7 +282,7 @@ def dual_outer_approximation_double_description(problem:Problem) -> Set[Image]:
             last_entry = 0
         obj_values = solve(problem, WeightedSum(next_vertex[:-1] + [last_entry])).image
 
-        L.append(next_vertex[:-1])
+        add_point(L,next_vertex[:-1],p-1)
 
         supported_images.add(obj_values)
 
@@ -362,11 +290,12 @@ def dual_outer_approximation_double_description(problem:Problem) -> Set[Image]:
             continue
         
         # build halfspace and add it to outer_approximation
-        halfspace = [  obj_values[-1] - i for i in obj_values[:-1] ] + [1,-obj_values[-1]]
-        outer_approximation.add_halfspaces(np.array([halfspace]))
-        vertices = outer_approximation.intersections.tolist()[1:] # better routine needed to avoid redundant tests!!!
+        outer_approximation.add_halfspaces(np.array([image_halfspace(problem, obj_values)]))
+        vertices = outer_approximation.intersections.tolist() # better routine needed to avoid redundant tests!!!
 
         # update inner_approximation
         inner_approximation.add_points(   [[ i for i in next_vertex[:-1]] + [  sum(next_vertex[i]*obj_values[i] for i in range(len(obj_values)-1)) + (1 - sum(i for i in next_vertex[:-1]))*obj_values[-1]   ] ])
+
+    outer_approximation.close()
+    inner_approximation.close()
     return supported_images
-    

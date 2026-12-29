@@ -18,6 +18,7 @@ class Problem:
         self._ideal_point, self._nadir_point = None, None # np.array(), np.array()
 
         self.solution_quality_weighted_sum = float('inf') # guaranteed quality of solution for the weighted sum scalarization
+        self.solution_quality_gap = float('inf') # guaranteed quality alpha of the method gap
         
     def print(self):
         print() 
@@ -55,6 +56,20 @@ class Problem:
             Image (with solution) of an optimal solution, or None if no solution was found.
         '''
         raise NotImplementedError("weighted_tchebycheff is not implemented for this problem")
+
+    def gap(self, bounds: list) -> Image:
+        '''Gap problem of Papadimitriou and Yannakakis.
+
+        Let alpha = self.solution_quality_gap. For a minimization problem, either return an image y with
+        y_i <= alpha * bounds_i for all i, or return None, which certifies that there is no image y with
+        y_i <= bounds_i for all i. For a maximization problem, the inequalities are y_i >= bounds_i / alpha
+        and y_i >= bounds_i, respectively.
+
+        Returns
+        -------
+        Image or None
+        '''
+        raise NotImplementedError("gap is not implemented for this problem")
 
     def get_bounds(self):
         """Return (LB, UB) as vectors of length nr_obj, or raise if they are not set."""

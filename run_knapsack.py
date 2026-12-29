@@ -34,7 +34,7 @@ def main(instance_name : str):
         "name": instance_name[:-4],
         "path": os.path.join(dir_path,'instances','Knapsack_small',instance_name),
         "type": instance_name.split('-')[1],
-        "nr" : int(instance_name.split('-')[3]),
+        "nr" : int(instance_name[:-4].split('-')[3]),
         "d" : len(profits[0]),
         "n": len(weights),
         "profits": profits.tolist(),
@@ -62,6 +62,7 @@ def main(instance_name : str):
         instance["results"] = pool.map(get_convex_approximation_set, configurations)
     pool.join()
     
+    os.makedirs(os.path.join(dir_path,'results','Knapsack'), exist_ok=True)
     with open(os.path.join(dir_path,'results','Knapsack',instance["name"] + '.json'), "w") as f:
         json.dump(instance,f, indent=4)
 
@@ -93,7 +94,7 @@ def get_convex_approximation_set(configuration):
         #get specs
         result["running time (s)"] = (end-start).total_seconds()
         result["images"] = np.asarray(list(images),).tolist()
-        result["epsilon_convex_indicator"] = get_epsilon_convex_indicator(images=np.asarray(list(images)).tolist(),Y_ESN=instance["Y_ESN"],type="max",method="gurobi")
+        result["epsilon_convex_indicator"] = get_epsilon_convex_indicator(images=np.asarray(list(images)).tolist(),Y_ESN=instance["Y_ESN"],type="max",method="exact")
 
     except func_timeout.FunctionTimedOut:
         logging.info(f"...did not finish within {1}h")

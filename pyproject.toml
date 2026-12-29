@@ -14,6 +14,7 @@ dependencies = ["numpy>=1.23", "scipy>=1.9", "networkx"]
 [project.optional-dependencies]
 gurobi = ["gurobipy"]
 test = ["pytest>=7"]
+experiments = ["func_timeout"]
 docs = [
     "sphinx>=7",
     "pydata-sphinx-theme",

@@ -61,6 +61,7 @@ def main(instance_name : str):
         instance["results"] = pool.map(get_convex_approximation_set, configurations)
     pool.join()
     
+    os.makedirs(os.path.join(dir_path,'results','TSP'), exist_ok=True)
     with open(os.path.join(dir_path,'results','TSP',instance["name"] + '.json'), "w") as f:
         json.dump(instance,f, indent=4)
 
@@ -92,7 +93,7 @@ def get_convex_approximation_set(configuration):
         #get specs
         result["running time (s)"] = (end-start).total_seconds()
         result["images"] = np.asarray(list(images),).tolist()
-        result["epsilon_convex_indicator"] = get_epsilon_convex_indicator(images=np.asarray(list(images)).tolist(),Y_ESN=instance["Y_ESN"],type="min",method="gurobi")
+        result["epsilon_convex_indicator"] = get_epsilon_convex_indicator(images=np.asarray(list(images)).tolist(),Y_ESN=instance["Y_ESN"],type="min",method="exact")
 
     except func_timeout.FunctionTimedOut:
         logging.info(f"...did not finish within {1}h")
