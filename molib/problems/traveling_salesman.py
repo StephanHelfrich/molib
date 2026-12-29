@@ -1,3 +1,4 @@
+"""Symmetric metric traveling salesman problem with approximate weighted sum algorithms."""
 from molib.core import Guarantee, Image, Problem, implements
 from molib.scalarizations import WeightedSum
 import numpy as np
@@ -5,11 +6,35 @@ import itertools
 import networkx as nx
 from collections import deque,defaultdict
 
+def _minimum_spanning_tree(A: np.ndarray) -> list:
+    """Edges (i, j) with i < j of a minimum spanning tree for the symmetric cost matrix A, sorted by
+    increasing costs (algorithm of Kruskal)."""
+    n = len(A)
+    edges = sorted(itertools.combinations(range(n), 2), key=lambda edge: A[edge])
+    parent = list(range(n))         # union-find structure
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    tree = []
+    for i, j in edges:
+        root_i, root_j = find(i), find(j)
+        if root_i != root_j:
+            parent[root_i] = root_j
+            tree.append((i, j))
+            if len(tree) == n - 1:
+                break
+    return tree
+
+
 class TravelingSalesman(Problem):
     def __init__(self, C: np.ndarray):
         '''
         C : ndarray of shape nr_cities x nr_cities x nr_obj specifying the distance matrices
-        '''        
+        '''
         super().__init__("min", C.shape[2])
 
         self.C = C
@@ -21,171 +46,85 @@ class TravelingSalesman_DoubleTree(TravelingSalesman):
     @implements(WeightedSum, guarantee=Guarantee.multiplicative(2))
     def _solve_weighted_sum(self, s: WeightedSum) -> Image:
         weights = s.weights
- 
+
         A = np.matmul(self.C, weights)
- 
-        #Bestimme MST
-        T = self.kruskal(A)
 
-        #konvertiere MST in Adjazenzlistendarstellung:
-        Adjazenzlisten = defaultdict(list)
+        # minimum spanning tree
+        T = _minimum_spanning_tree(A)
+
+        # adjacency lists of the tree
+        adjacency = defaultdict(list)
         for [u,v] in T:
-            Adjazenzlisten[u].append(v)
-            Adjazenzlisten[v].append(u)
+            adjacency[u].append(v)
+            adjacency[v].append(u)
 
-        #Tiefensuche
+        # depth-first search
         T = [0]
         image = np.zeros(self.C.shape[2])
 
-        Q = deque(Adjazenzlisten[0])
-        Adjazenzlisten.pop(0)            
+        Q = deque(adjacency[0])
+        adjacency.pop(0)
         while not len(Q) == 0:
             u = Q.pop()
-            if u in Adjazenzlisten:
+            if u in adjacency:
                 image = image + self.C[T[-1],u,:]
 
                 T.append(u)
 
-                Q.extend(Adjazenzlisten[u])
-                Adjazenzlisten.pop(u)                
-        
-        # make Hamiltonian
+                Q.extend(adjacency[u])
+                adjacency.pop(u)
+
+        # close the tour
         image = image + self.C[T[-1],0,:]
         T.append(0)
 
         image = Image(image, solution = T)
         return image
 
-    # Helperfunktopon MST
-    def kruskal(self,A):
-        n,_ = A.shape
-        #Kanten (i,j), mit i<j (OK, da symmetrisch)
-        Kanten = sorted([[i,j] for i in range(n-1) for j in range(i+1,n)], key=lambda item: A[item[0]][item[1]])
-        #Kantenliste des Baums
-        T = []
-        #Initialisiere UnionFind Struktur
-        parent = []
-        rank = []
-        for node in range(n):
-            parent.append(node)
-            rank.append(0)
-        #überprüfe Kanten (bis der Baum vollständig ist.)
-        e=0
-        for [i,j] in Kanten:
-            if e >= n:
-                break
-            x = self._find(parent, i)
-            y = self._find(parent, j)
-            if x != y:
-                e = e + 1
-                T.append((i, j))
-                self._apply_union(parent, rank, i, j)
-        return T
-
-    def _find(self, parent, i):
-        if parent[i] == i:
-            return i
-        return self._find(parent, parent[i])
-
-    def _apply_union(self, parent, rank, x, y):
-        xroot = self._find(parent, x)
-        yroot = self._find(parent, y)
-        if rank[xroot] < rank[yroot]:
-            parent[xroot] = yroot
-        elif rank[xroot] > rank[yroot]:
-            parent[yroot] = xroot
-        else:
-            parent[yroot] = xroot
-            rank[xroot] += 1
 
 class TravelingSalesman_refinedDoubleTree(TravelingSalesman):
     @implements(WeightedSum, guarantee=Guarantee.multiplicative(2))
     def _solve_weighted_sum(self, s: WeightedSum) -> Image:
         weights = s.weights
- 
+
         A = np.matmul(self.C, weights)
- 
-        #Bestimme MST
-        T = self.kruskal(A)
-       
-        #konvertiere MST in Adjazenzlistendarstellung:
-        Adjazenzlisten = defaultdict(list)
+
+        # minimum spanning tree
+        T = _minimum_spanning_tree(A)
+
+        # adjacency lists of the tree
+        adjacency = defaultdict(list)
         for [u,v] in T:
-            Adjazenzlisten[u].append(v)
-            Adjazenzlisten[v].append(u)
+            adjacency[u].append(v)
+            adjacency[v].append(u)
 
-        # nette Beobachtung: da T aufsteigend nach Kantengröße sortiert ist, 
-        # ist automiatisch die Liste Adjazenzliste[u] aufsteigen nach Kosten c(u,v) sortiert :)
+        # the edges of T are sorted by increasing costs, so every list adjacency[u] is sorted by the costs of (u, v)
 
-        #vorsichtige Tiefensuche
+        # depth-first search; from every city except the first one, the nearest neighbor is visited first
         T = [0]
         image = np.zeros(self.C.shape[2])
 
-        Q = deque(sorted(Adjazenzlisten[0], key = lambda v:A[0,v]))
-       
-        Adjazenzlisten.pop(0)            
+        Q = deque(sorted(adjacency[0], key = lambda v:A[0,v]))
+
+        adjacency.pop(0)
         while not len(Q) == 0:
             u = Q.pop()
-            if u in Adjazenzlisten:
-                # u will be added -> update T and add Adjanzliste[u] sorted by costs on (u,v)
+            if u in adjacency:
+                # add u to the tour and push its neighbors, the nearest one last
                 image = image + self.C[T[-1],u,:]
-                
-                # Q.extend(sorted(Adjazenzlisten[u],key = lambda v:A[u,v],reverse=True))
-                # sortierung nach obiger Beobachtung nicht nötig.
-                Adjazenzlisten[u].reverse()
-                Q.extend(Adjazenzlisten[u])
+
+                adjacency[u].reverse()
+                Q.extend(adjacency[u])
                 T.append(u)
                 # remove u from dict to mark that u is already visited
-                Adjazenzlisten.pop(u)                
-        
-        # make Hamiltonian
+                adjacency.pop(u)
+
+        # close the tour
         image = image + self.C[T[-1],0,:]
         T.append(0)
-        
+
         image = Image(image, solution = T)
         return image
-
-    # Helperfunktopon MST
-    def kruskal(self,A):
-        n,_ = A.shape
-        #Kanten (i,j), mit i<j (OK, da symmetrisch)
-        Kanten = sorted([[i,j] for i in range(n-1) for j in range(i+1,n)], key=lambda item: A[item[0]][item[1]])
-        #Kantenliste des Baums
-        T = []
-        #Initialisiere UnionFind Struktur
-        parent = []
-        rank = []
-        for node in range(n):
-            parent.append(node)
-            rank.append(0)
-        #überprüfe Kanten (bis der Baum vollständig ist.)
-        e=0
-        for [i,j] in Kanten:
-            if e >= n:
-                break
-            x = self._find(parent, i)
-            y = self._find(parent, j)
-            if x != y:
-                e = e + 1
-                T.append((i, j))
-                self._apply_union(parent, rank, i, j)
-        return T
-
-    def _find(self, parent, i):
-        if parent[i] == i:
-            return i
-        return self._find(parent, parent[i])
-
-    def _apply_union(self, parent, rank, x, y):
-        xroot = self._find(parent, x)
-        yroot = self._find(parent, y)
-        if rank[xroot] < rank[yroot]:
-            parent[xroot] = yroot
-        elif rank[xroot] > rank[yroot]:
-            parent[yroot] = xroot
-        else:
-            parent[yroot] = xroot
-            rank[xroot] += 1
 
 
 class TravelingSalesman_Christofides(TravelingSalesman):
@@ -194,17 +133,17 @@ class TravelingSalesman_Christofides(TravelingSalesman):
 
         self.G = nx.Graph()
 
-        
+
         for i,j in itertools.combinations(range(self.C.shape[0]),2):
-            self.G.add_edge(i,j,costs = C[i,j,:])           
+            self.G.add_edge(i,j,costs = C[i,j,:])
 
 
     @implements(WeightedSum, guarantee=Guarantee.multiplicative(1.5))
     def _solve_weighted_sum(self, s: WeightedSum) -> Image:
         weights = s.weights
         for i,j in self.G.edges:
-            self.G[i][j]['weight'] = np.matmul(self.G[i][j]['costs'],weights) 
-            
+            self.G[i][j]['weight'] = np.matmul(self.G[i][j]['costs'],weights)
+
 
         tour = nx.algorithms.approximation.christofides(self.G)
 
@@ -216,19 +155,20 @@ class TravelingSalesman_Christofides(TravelingSalesman):
         image = Image(image, solution = tour)
         return image
 
-# class to obtain mst nd set as reference set
 class Traveling_Salesman_as_MST(TravelingSalesman):
+    """Minimum spanning trees instead of tours; its images are lower bounds for the images of tours."""
+
     @implements(WeightedSum)
     def _solve_weighted_sum(self, s: WeightedSum) -> Image:
         weights = s.weights
- 
+
         A = np.matmul(self.C, weights)
- 
-        #Bestimme MST
-        T = self.kruskal(A)
+
+        # minimum spanning tree
+        T = _minimum_spanning_tree(A)
 
 
-        #extract image set
+        # image of the tree
         image = [0 for _ in range(self.nr_obj)]
         for i,j in T:
             for dim in range(self.nr_obj):
@@ -237,62 +177,19 @@ class Traveling_Salesman_as_MST(TravelingSalesman):
         image = Image(image, solution = T)
         return image
 
-        # Helperfunktopon MST
-    def kruskal(self,A):
-        n,_ = A.shape
-        #Kanten (i,j), mit i<j (OK, da symmetrisch)
-        Kanten = sorted([[i,j] for i in range(n-1) for j in range(i+1,n)], key=lambda item: A[item[0]][item[1]])
-        #Kantenliste des Baums
-        T = []
-        #Initialisiere UnionFind Struktur
-        parent = []
-        rank = []
-        for node in range(n):
-            parent.append(node)
-            rank.append(0)
-        #überprüfe Kanten (bis der Baum vollständig ist.)
-        e=0
-        for [i,j] in Kanten:
-            if e >= n:
-                break
-            x = self._find(parent, i)
-            y = self._find(parent, j)
-            if x != y:
-                e = e + 1
-                T.append((i, j))
-                self._apply_union(parent, rank, i, j)
-        return T
 
-    def _find(self, parent, i):
-        if parent[i] == i:
-            return i
-        return self._find(parent, parent[i])
-
-    def _apply_union(self, parent, rank, x, y):
-        xroot = self._find(parent, x)
-        yroot = self._find(parent, y)
-        if rank[xroot] < rank[yroot]:
-            parent[xroot] = yroot
-        elif rank[xroot] > rank[yroot]:
-            parent[yroot] = xroot
-        else:
-            parent[yroot] = xroot
-            rank[xroot] += 1
-       
-
-
-def get_traveling_salesman_instance(nr_cities: int, nr_obj:int, bounds = [0,3163], seed = None) -> np.ndarray:
+def get_traveling_salesman_instance(nr_cities: int, nr_obj:int, bounds = (0,3163), seed = None) -> np.ndarray:
     '''
-    generates an instance of a traveling salesman problem with nr_cities cities and nr_obj objectives. 
-    This is done by drawing randomly p locations in the rectangle bounds x bounds of the cities, and taking the euclidian distances between two cities as cost vectors.
+    generates an instance of a traveling salesman problem with nr_cities cities and nr_obj objectives.
+    This is done by drawing randomly p locations in the rectangle bounds x bounds of the cities, and taking the Euclidean distances between two cities as cost vectors.
     Hence, this method yields an instance that satisfies objective-wise the triangle inequality.
 
-    returns distance matric as np.ndarray of shape nr_cities x nr_cities x nr_obj 
-            locations as np.ndarray of shape nr_cities x 2 
+    returns distance matrix as np.ndarray of shape nr_cities x nr_cities x nr_obj
+            locations as np.ndarray of shape nr_cities x 2
     '''
 
-    np.random.seed(seed)
-    locations = np.random.randint(bounds[0],bounds[1] + 1, size = [nr_cities,2,nr_obj])
+    rng = np.random.RandomState(seed)
+    locations = rng.randint(bounds[0],bounds[1] + 1, size = [nr_cities,2,nr_obj])
     C = np.zeros([nr_cities,nr_cities,nr_obj])
 
     for i,j in itertools.combinations(range(nr_cities),2):
@@ -328,7 +225,7 @@ def read_traveling_salesman_instance(path:str):
             if int(line[0]) > n:
                 n = int(line[0])
 
-    
+
     n = n + 2
 
     C = np.zeros([n,n,nr_obj])
@@ -337,6 +234,3 @@ def read_traveling_salesman_instance(path:str):
         C[key[0],key[1],:] = value
         C[key[1],key[0],:] = value
     return C
-
-        
-

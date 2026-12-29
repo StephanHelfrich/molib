@@ -4,7 +4,7 @@ Epsilon Convex Indicator for Multiobjective Approximation Sets
 ==============================================================
 
 Implementation of the epsilon convex indicator as a quality indicator for 
-multiobjective approximations sets.
+multiobjective approximation sets.
 
 For further information, see 
 S. Helfrich. "Approximation and Scalarization in Multiobjective Optimization". PhD Thesis, RPTU Kaiserslautern-Landau. 2023.
@@ -13,16 +13,15 @@ from molib.core.image import Image
 from molib.core.linear_programming import convex_approximation_factor, weighted_sum_ratio_on_cell
 
 
-from typing import List,Set
+from typing import Set
 from itertools import product
-import warnings
 import numpy as np
 
 
 def get_epsilon_convex_indicator(images: Set[Image], Y_ESN: Set[Image], type: str, method = "exact", n: int = 100) -> float:
     r'''Get Convex Epsilon Indicator
 
-    Determine the epsilon indicator of a sets of images to a reference set that contains all extreme supported nondominated images.
+    Determine the epsilon indicator of a set of images to a reference set that contains all extreme supported nondominated images.
     This is done by computing::
 
         sup_{w > 0}  max{1, min_{y' in Y'} w^T y' / min_{y in Y} w^T y}    (minimization)
@@ -30,23 +29,34 @@ def get_epsilon_convex_indicator(images: Set[Image], Y_ESN: Set[Image], type: st
 
     Parameters
     ----------
-    ...
+    images : Set[Image] or List[Image]
+        Images of approximation set
+
+    Y_ESN : Set[Image] or List[Image]
+        reference set that contains all extreme supported nondominated images
+
+    type : str ("min" or "max")
+        specifies if all objectives are minimized or maximized
+
     method : str ("exact" or "grid", default "exact")
         Method that is applied to obtain the epsilon convex indicator:
 
         - "grid": the supremum over the weight set is approximated by an additive grid (lower bound).
         - "exact": the supremum is determined exactly by one linear program per image y of Y_ESN,
           which maximizes the ratio over the weights for which y is optimal (scipy/HiGHS).
-        - "gurobi": deprecated alias of "exact".
-    ...
+
+    n : int
+        Number of grid intervals per weight for method "grid"
+
+    Returns
+    -------
+    float
+        epsilon convex indicator (a lower bound on it for method "grid")
+
     Notes
     -----
     All images are assumed to be positive.
     '''
-    if method == "gurobi":
-        warnings.warn('method "gurobi" is deprecated and computed with method "exact" (no Gurobi required)',
-                      DeprecationWarning, stacklevel=2)
-        method = "exact"
     if method not in ("grid", "exact"):
         raise ValueError(f'method must be "grid" or "exact", got {method!r}')
     if type not in ("min", "max"):
@@ -85,7 +95,7 @@ def get_epsilon_convex_indicator(images: Set[Image], Y_ESN: Set[Image], type: st
 def get_epsilon_convex_indicator_with_nondominated_set(images: Set[Image], Y_N: Set[Image], type: str) -> float:
     r'''Get Convex Epsilon Indicator
 
-    Determine the epsilon indicator of a sets of images to a reference set that contains all nondominated images.
+    Determine the epsilon indicator of a set of images to a reference set that contains all nondominated images.
     This is done by computing
 
     \max_{y \in Y_N} \min { t >= 1 : z <= t * y  for some z \in conv(Y') }   in the case that all objectives are to be minimized
@@ -95,22 +105,22 @@ def get_epsilon_convex_indicator_with_nondominated_set(images: Set[Image], Y_N: 
 
     Parameters
     ----------
-    images : Set[Image] of List[Image]
+    images : Set[Image] or List[Image]
         Images of approximation set
 
     Y_N : Set[Image] or List[Image]
-        reference set that that contains all nondomianted images
+        reference set that contains all nondominated images
 
-    type : str (either "min" of "max")
+    type : str (either "min" or "max")
         string that specifies if the epsilon indicator should be determined for a minimization problem ("min") or a maximization problem ("max")
 
     Returns
     -------
     float
-        epsilon convex indicator of the approxiamtion set. I.e., smallest '\alpha' such that the set 'images' constitutes an 'alpha'-convex approximation set.
+        epsilon convex indicator of the approximation set. I.e., smallest '\alpha' such that the set 'images' constitutes an 'alpha'-convex approximation set.
 
-    Comment
-    -------
+    Notes
+    -----
     All images are assumed to be positive.
     '''
     if type not in ("min", "max"):

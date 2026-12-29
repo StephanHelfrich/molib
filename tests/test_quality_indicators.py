@@ -1,5 +1,3 @@
-import warnings
-
 import numpy as np
 import pytest
 
@@ -45,11 +43,7 @@ def test_exact_methods_agree_and_bound_grid(sense, p, seed):
     assert np.isclose(get_epsilon_convex_indicator_with_nondominated_set(N, N, sense), 1)
 
 
-def test_gurobi_method_is_deprecated_alias():
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        value = get_epsilon_convex_indicator([[2, 2]], [[1, 3], [3, 1]], "min", method="gurobi")
-    assert np.isclose(value, 2) and caught[0].category is DeprecationWarning
+def test_unknown_method_is_rejected():
     with pytest.raises(ValueError):
         get_epsilon_convex_indicator([[2, 2]], [[1, 3]], "min", method="xyz")
 

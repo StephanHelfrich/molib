@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+"""Knapsack problem with exact and approximate weighted sum algorithms."""
 from molib.core.guarantees import Guarantee
 from molib.core.image import Image
 from molib.core.problem import Problem
@@ -19,7 +19,7 @@ class Knapsack(Problem):
 
         self.items = [ (i,weights[i],profits[i,:]) for i in range(len(weights)) ]
         self.capacity = capacity
-        
+
         self.LB = np.min(profits[profits > 0])
         self.UB = len(self.items) * np.max(profits[profits > 0])
 
@@ -84,7 +84,6 @@ class Knapsack_Exact(Knapsack):
         return greater
 
 
-
 class Knapsack_Greedy(Knapsack):
     """2-approximate weighted sum algorithm: better one of the greedy solution and the best single item."""
 
@@ -92,9 +91,9 @@ class Knapsack_Greedy(Knapsack):
     def _solve_weighted_sum(self, s: WeightedSum) -> Image:
         weights = s.weights.tolist()
 
-        # sort items in decreasing efficiency (item_profit * weights) / item_weight, lexicographic: efficency, then profit vector
+        # sort items in decreasing efficiency (item_profit * weights) / item_weight, lexicographic: efficiency, then profit vector
         items = sorted(self.items, key = lambda item: (sum(item[2][dim] * weights[dim] for dim in range(self.nr_obj)) / item[1] , item[2].tolist()), reverse = True)
-        
+
         # add items according to order until capacity is exhausted
         opt_sol = []
         image = [0 for _ in range(self.nr_obj)]
@@ -117,23 +116,30 @@ class Knapsack_Greedy(Knapsack):
         if sum(best_item[2][dim] * weights[dim] for dim in range(self.nr_obj) ) > sum(image[dim] * weights[dim] for dim in range(self.nr_obj) ):
             opt_sol = [best_item[0]]
             image = best_item[2]
-        
+
         image = Image(np.array(image),solution=sorted(opt_sol))
         return image
 
-def get_knapsack_instance(nr_items: int, nr_obj:int, bounds = [0,1000],seed = None, method = 'uniform'):
-    np.random.seed(seed)
+def get_knapsack_instance(nr_items: int, nr_obj:int, bounds = (0,1000), seed = None, method = 'uniform'):
+    '''
+    generates a random knapsack instance with nr_items items and nr_obj objectives. The capacity is half of the
+    total weight of all items.
 
+    method: 'uniform' (independent profits) or 'conflicting' (negatively correlated profits, three objectives only)
+
+    returns profits as np.ndarray of shape nr_items x nr_obj, weights as np.ndarray of shape nr_items, and the capacity
+    '''
+    rng = np.random.RandomState(seed)
 
     if method == 'uniform':
-        profits = np.random.randint(bounds[0],bounds[1],size= [nr_items,nr_obj])
-        weights = np.random.randint(max(bounds[0],1),bounds[1],size= nr_items)
+        profits = rng.randint(bounds[0],bounds[1],size= [nr_items,nr_obj])
+        weights = rng.randint(max(bounds[0],1),bounds[1],size= nr_items)
         capacity= int(np.sum(weights)/2)
 
         return profits, weights, capacity
 
     elif method == 'conflicting' and nr_obj == 3:
-        profit1 = np.random.randint(bounds[0],bounds[1],size= [nr_items])
+        profit1 = rng.randint(bounds[0],bounds[1],size= [nr_items])
         profit2 = bounds[1] - profit1
         profit3 = []
         for item in range(len(profit1)):
@@ -141,17 +147,19 @@ def get_knapsack_instance(nr_items: int, nr_obj:int, bounds = [0,1000],seed = No
             ub = min(int(1.1*bounds[1]) - profit1[item] - profit2[item], bounds[1] + 1 - profit1[item])
             if lb > ub:
                 ub = lb
-            profit3.append(np.random.randint(lb,ub))
+            profit3.append(rng.randint(lb,ub))
         profit3 = np.array(profit3)
 
 
         profits = np.column_stack([profit1,profit2,profit3])
-        weights = np.random.randint(max(bounds[0],1),bounds[1],size= nr_items)
+        weights = rng.randint(max(bounds[0],1),bounds[1],size= nr_items)
         capacity= int(np.sum(weights)/2)
         return profits, weights, capacity
+    elif method == 'conflicting':
+        raise ValueError(f"method 'conflicting' requires three objectives, got {nr_obj}")
     else:
-        print('Method for', nr_obj, 'funtions not implemented.')
-        return 
+        raise ValueError(f"method must be 'uniform' or 'conflicting', got {method!r}")
+
 
 def read_knapsack_instance(path: str):
     profits = ""

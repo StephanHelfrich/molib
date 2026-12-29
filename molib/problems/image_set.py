@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+"""Problems that are given by an explicit list of images."""
 import numpy as np
 
 from molib.core.image import Image
@@ -40,9 +40,8 @@ class _EnumeratedProblem(Problem):
 
 class ImageSet(_EnumeratedProblem):
     """
-        Problem instance is given by an explicit list of points in the image space,
-        weighted sum return an (arbitrary) image that approximates the image minimizing or maximizing the weighted sum.
-        Solution quality of weighted sum can be specified. Note that solution quality = 1 is also possible.
+        Problem that is given by an explicit list of points in the image space. The weighted sum solver returns a
+        random image whose weighted sum value is optimal up to the factor solution_quality_weighted_sum >= 1.
     """
     def __init__(self, Y: np.ndarray, type = "min", solution_quality_weighted_sum = 2):
         super().__init__(Y, type)
@@ -63,8 +62,9 @@ class ImageSet(_EnumeratedProblem):
 
 class ImageSet_withLexWS(_EnumeratedProblem):
     """
-        Problem instance is given by an explicit list of points in the image space,
-        weighted sum return an image minimizing or maximizing a lexicographic version of the weighted sum scalarization. Hence, only extreme supported nondominated images are returned.
+        Problem that is given by an explicit list of points in the image space. The weighted sum solver returns an
+        optimal image of a lexicographic version of the weighted sum scalarization. Hence, only supported
+        nondominated images are returned.
     """
     @implements(WeightedSum)
     def _solve_weighted_sum(self, s: WeightedSum) -> Image:
