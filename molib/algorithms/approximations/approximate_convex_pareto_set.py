@@ -117,9 +117,13 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
 
 
 def DandY(problem: Problem, epsilon: float) -> Set[Image]:
-    """General Approximation Algorithm of Diakonikolas
+    """General Approximation Algorithm of Diakonikolas and Yannakakis
 
-    Obtain a multiobjective convex approximation set by the General Convex Approximation Algorithm of Diakonikolas [1]_.
+    Obtain a multiobjective convex approximation set by the General Convex Approximation Algorithm of Diakonikolas and Yannakakis [1]_, [2]_.
+    See also the survey [3]_ (Section 2.1 and Table 1). The weighted sum is solved for all weights
+    ``2^(r_i) * k_i / M``, where the powers of two scale the objectives and ``k / M`` is a grid of balanced
+    weights. For a fixed number p of objectives, these are O((log(UB / LB) / epsilon)^(p - 1)) weights.
+    All images are assumed to be contained in [LB, UB]^p with LB > 0.
 
     Parameters
     ----------
@@ -143,43 +147,53 @@ def DandY(problem: Problem, epsilon: float) -> Set[Image]:
     
     References
     ----------
-    .. [1] Diakonikolas, I. "Approximation of Multiobjective Optimization Problems ."
-PhD Thesis, Columbia University, 2011.
+    .. [1] Diakonikolas, I. "Approximation of Multiobjective Optimization Problems."
+       PhD Thesis, Columbia University, 2011.
+    .. [2] Diakonikolas, I. & Yannakakis, M. "Succinct Approximate Convex Pareto Curves."
+       Proceedings of the 19th Annual ACM-SIAM Symposium on Discrete Algorithms (SODA), 2008.
+    .. [3] Herzel, A.; Ruzika, S. & Thielen, C. "Approximation Methods for Multiobjective Optimization
+       Problems: A Survey." INFORMS Journal on Computing 33(4), 2021, pp. 1284-1299.
     """
 
-    #get/compute import constants
+    if epsilon <= 0:
+        raise ValueError(f"epsilon must be positive, got {epsilon}")
+
     p = problem.nr_obj
-    delta1 = problem.solution_quality_weighted_sum - 1
-    delta2 = epsilon
-    # delta2 = (1 + epsilon)/(1 + delta1) - 1
-    
-    if delta2 < 0:
-        raise ValueError("weighted sum of problem must guarantee approximation quality less or equal to 1 + epsilon")
 
-    M = int(math.ceil(2 * (p-1)/delta2))
+    # Scaling factors 2^r: all images lie in [LB, UB]^p, so for every image y there are exponents
+    # r_i in {0, ..., r_max} with min_i r_i = 0 such that the entries 2^(r_i) * y_i differ by a
+    # factor of at most 2.
+    r_max = int(math.floor(math.log2(problem.UB / problem.LB)))
 
-    m = int(math.ceil(max(problem.UB, - problem.LB))) # m best possible such that 2^{-m} \leq LB \leq f(x) \leq UB \leq 2^m
+    # Balanced weights k / M with max_i k_i = M: rounding a weight vector w with max_i w_i = 1 to
+    # this grid changes the weighted sum of a scaled image y by at most
+    # (p - 1) / M * max_i y_i <= 2 * (p - 1) / M * w^T y.
+    # - minimization: w is rounded up, and the change must be at most epsilon * w^T y,
+    # - maximization: w is rounded down (possibly to 0), and at least w^T y / (1 + epsilon) must remain.
+    if problem.type == "min":
+        M = int(math.ceil(2 * (p - 1) / epsilon))
+        k_min = 1
+    else:
+        M = int(math.ceil(2 * (p - 1) * (1 + epsilon) / epsilon))
+        k_min = 0
 
-
-    grid1R = np.arange(0,2*m ,1)
-    grid1Wbal = np.arange(1,M+1)/M
+    balanced = [k for k in itertools.product(range(k_min, M + 1), repeat = p) if max(k) == M]
 
     convexParetoSet = set()
+    checked = set()     # different pairs (r, k) can yield multiples of the same weight vector
 
-    # iteration over r in R
-    for r in itertools.product(grid1R, repeat = p - 1):
-        for dim in range(p):
-            r2 = list(r[:dim]) + [1] + list(r[dim:])
-            #iteration over omega in Wbal
-            for omega in itertools.product(grid1Wbal,repeat = p-1):
-                for dim2 in range(p):
-                    omega2 = list(omega[:dim2]) + [1] + list(omega[dim2:])
+    for r in itertools.product(range(r_max + 1), repeat = p):
+        if min(r) > 0:
+            continue
+        for k in balanced:
+            weight = [k[i] << r[i] for i in range(p)]       # k_i * 2^(r_i)
+            divisor = math.gcd(*weight)
+            weight = tuple(w // divisor for w in weight)
+            if weight in checked:
+                continue
+            checked.add(weight)
+            convexParetoSet.add(problem.weighted_sum(list(weight)))
 
-                    weight = [r2[i] * omega2[i] for i in range(p)]
-                    y = problem.weighted_sum(weight)
-
-                    convexParetoSet.add(y)
-    
     return convexParetoSet
 
 

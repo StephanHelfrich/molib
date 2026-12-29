@@ -55,6 +55,34 @@ def test_grid_algorithms(algorithm, sense):
     assert_convex_approximation(algorithm(image_set(Y, sense, 2), 0.5), Y, sense, 3)
 
 
+@pytest.mark.parametrize("sense", ["min", "max"])
+@pytest.mark.parametrize("p, epsilon", [(2, 0.1), (2, 0.5), (3, 1)])
+@pytest.mark.parametrize("alpha", [1, 2])
+def test_dandy(sense, p, epsilon, alpha):
+    # log-uniform images, such that the entries of an image have different magnitudes
+    Y = np.floor(1000 ** np.random.default_rng(p).random((25, p)))
+    result = DandY(image_set(Y, sense, alpha), epsilon)
+    assert_convex_approximation(result, Y, sense, (1 + epsilon) * alpha)
+
+
+def test_dandy_number_of_weights_is_logarithmic_in_the_bounds():
+    class CountingImageSet(ImageSet_withLexWS):
+        calls = 0
+
+        def weighted_sum(self, weights):
+            self.calls += 1
+            return super().weighted_sum(weights)
+
+    calls = []
+    for UB in (2.0**10, 2.0**20):
+        problem = CountingImageSet(np.array([[1.0, UB], [UB, 1.0]]))
+        assert len(DandY(problem, 0.5)) == 2
+        calls.append(problem.calls)
+    assert calls[1] <= 2 * calls[0] < 200
+    with pytest.raises(ValueError):
+        DandY(problem, 0)
+
+
 def test_knapsack_and_traveling_salesman():
     profits, weights, capacity = kp.get_knapsack_instance(10, 2, seed=0)
     exact = FPTOAA(kp.Knapsack_Exact(profits, weights, capacity), 0.1)
