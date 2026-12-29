@@ -7,6 +7,8 @@ from scipy.spatial import HalfspaceIntersection
 
 from molib.core.image import Image
 from molib.core.problem import Problem
+from molib.core.solve import solver_info
+from molib.scalarizations import WeightedSum
 
 
 def image_halfspace(problem: Problem, y: Image) -> list:
@@ -46,8 +48,9 @@ def initial_outer_approximation(problem: Problem, y: Image) -> Tuple[HalfspaceIn
 
     if problem.type == "min":
         v_max = float("inf")
-        alpha = problem.solution_quality_weighted_sum
-        v_interior = value / (2 * (alpha if np.isfinite(alpha) else 1.0))
+        guarantee = solver_info(problem, WeightedSum(np.ones(p))).guarantee
+        alpha = guarantee.factor if guarantee.kind == "multiplicative" else 1.0
+        v_interior = value / (2 * alpha)
         halfspaces.append([0.0] * (p - 1) + [-1.0, 0.0])            # v >= 0
     else:
         UB = float(np.max(problem.UB))

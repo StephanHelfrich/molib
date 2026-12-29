@@ -46,6 +46,7 @@ __all__ = [
     "solve",
     "solver_info",
     "available_solvers",
+    "multiplicative_factor",
     "warn_if_not_exact",
     "record_solves",
 ]
@@ -191,14 +192,13 @@ def _registered_solvers(problem) -> List[Tuple[SolverInfo, Callable]]:
     """Registered solvers of the problem class, subclasses first."""
     found, seen = [], set()
     for cls in type(problem).__mro__:
-        for attr in vars(cls):
+        for attr, member in vars(cls).items():
             if attr in seen:
                 continue
             seen.add(attr)
-            method = getattr(problem, attr, None)
-            info = getattr(getattr(method, "__func__", method), "_molib_solver", None)
+            info = getattr(member, "_molib_solver", None)
             if info is not None:
-                found.append((info, method))
+                found.append((info, getattr(problem, attr)))
     return found
 
 
@@ -249,6 +249,27 @@ def solver_info(problem, scalarization: Scalarization) -> Optional[SolverInfo]:
 def available_solvers(problem) -> List[SolverInfo]:
     """All solvers of the problem (registered ones first), with resolved guarantees."""
     return [info.resolve(problem) for info, _ in _all_solvers(problem)]
+
+
+def multiplicative_factor(problem, scalarization: Scalarization) -> float:
+    """Factor alpha >= 1 that the solver used by ``solve`` guarantees (1 for an exact solver).
+
+    Raises
+    ------
+    UnsupportedScalarizationError
+        If the problem provides no solver for the scalarization.
+    GuaranteeNotSatisfiedError
+        If the guarantee of the solver is neither exact nor multiplicative.
+    """
+    info = solver_info(problem, scalarization)
+    if info is None:
+        raise UnsupportedScalarizationError(
+            f"{type(problem).__name__} provides no solver for {type(scalarization).__name__}")
+    if info.guarantee.kind not in ("exact", "multiplicative"):
+        raise GuaranteeNotSatisfiedError(
+            f"solver {info.name!r} of {type(problem).__name__} guarantees {info.guarantee}, "
+            f"but an exact or multiplicative guarantee is required")
+    return info.guarantee.factor
 
 
 def warn_if_not_exact(problem, scalarization: Scalarization, algorithm: str) -> None:

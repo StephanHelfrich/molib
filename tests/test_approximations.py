@@ -5,9 +5,12 @@ import pytest
 from molib.algorithms.approximations.approximate_convex_pareto_set import (DandY, FPTOAA, GridFPTAA,
                                                                            approximate_dichotomy)
 from molib.algorithms.approximations.approximate_pareto_set import Papadimitriou_and_Yannakakis
+from molib.core import (Guarantee, GuaranteeNotSatisfiedError, Image, Problem, UnsupportedScalarizationError,
+                        implements, record_solves)
 from molib.core.quality_indicators import get_epsilon_convex_indicator, get_epsilon_indicator
 from molib.problems import knapsack as kp, traveling_salesman as tsp
 from molib.problems.image_set import ImageSet, ImageSet_withLexWS
+from molib.scalarizations import WeightedSum
 
 from helpers import nondominated_set, random_images
 
@@ -129,3 +132,50 @@ def test_gap_of_image_set():
     problem = ImageSet_withLexWS(Y, "max")
     assert problem.gap([2, 2]).tolist() == [2, 3]
     assert problem.gap([2, 4]) is None
+
+
+# ---------------------------------------------------------------------- selection of the solver
+CONVEX_ALGORITHMS = [approximate_dichotomy, DandY, GridFPTAA, FPTOAA]
+
+
+class ProblemWithoutSolver(Problem):
+    def __init__(self, Y):
+        super().__init__("min", Y.shape[1])
+        self.Y, self.LB, self.UB = Y, Y.min(), Y.max()
+
+
+class RegisteredProblem(ProblemWithoutSolver):
+    """Only a registered solver; the attribute solution_quality_weighted_sum is not set."""
+
+    @implements(WeightedSum, guarantee=Guarantee.multiplicative(1.5))
+    def _solve_weighted_sum(self, s):
+        return Image(self.Y[int(np.argmin(self.Y @ s.weights))])
+
+
+class HeuristicProblem(RegisteredProblem):
+    @implements(WeightedSum, guarantee=Guarantee.none())
+    def _solve_weighted_sum(self, s):
+        return super()._solve_weighted_sum(s)
+
+
+@pytest.mark.parametrize("algorithm", CONVEX_ALGORITHMS)
+def test_registered_solver_is_used(algorithm):
+    Y = random_images(30, 2, seed=0, high=10)
+    with record_solves() as log:
+        result = algorithm(RegisteredProblem(Y), 0.5)
+    assert log.nr_calls > 0
+    assert_convex_approximation(result, Y, "min", 1.5 * 1.5)
+
+
+@pytest.mark.parametrize("algorithm", CONVEX_ALGORITHMS)
+def test_missing_solver_or_guarantee_raises(algorithm):
+    Y = random_images(30, 2, seed=0, high=10)
+    with pytest.raises(UnsupportedScalarizationError, match="no solver for WeightedSum"):
+        algorithm(ProblemWithoutSolver(Y), 0.5)
+    with pytest.raises(GuaranteeNotSatisfiedError):
+        algorithm(HeuristicProblem(Y), 0.5)
+
+
+def test_missing_gap_raises():
+    with pytest.raises(NotImplementedError, match="gap"):
+        Papadimitriou_and_Yannakakis(RegisteredProblem(random_images(5, 2, seed=0)), 0.5)

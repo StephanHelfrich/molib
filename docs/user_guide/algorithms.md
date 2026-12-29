@@ -6,13 +6,16 @@
 | {func}`~molib.algorithms.exact_methods.outer_approximation.dual_outer_approximation` | exact methods | weighted sum (exact) | all extreme supported nondominated images |
 | {func}`~molib.algorithms.exact_methods.generic_upper_bound.generic_upper_bound` | exact methods | weighted Tchebycheff (exact) | all nondominated images; a representation with `approximation_thresholds` |
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.approximate_dichotomy` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set (two objectives) |
+| {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.DandY` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.GridFPTAA` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.FPTOAA` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
 | {func}`~molib.algorithms.approximations.approximate_pareto_set.Papadimitriou_and_Yannakakis` | approximations | gap problem ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-approximation set |
 
-The exact methods solve their scalarizations with {func}`~molib.core.solve.solve`. The
-approximation algorithms still call the method `weighted_sum` of the problem directly and read
-the factor $\alpha$ from `solution_quality_weighted_sum`. `Papadimitriou_and_Yannakakis` calls
+All methods except `Papadimitriou_and_Yannakakis` solve their scalarizations with
+{func}`~molib.core.solve.solve`. If the problem provides no solver for the scalarization,
+{class}`~molib.core.solve.UnsupportedScalarizationError` is raised. The approximation algorithms take the
+factor $\alpha$ from the guarantee of the solver and raise
+{class}`~molib.core.solve.GuaranteeNotSatisfiedError` if it is neither exact nor multiplicative. `Papadimitriou_and_Yannakakis` calls
 {meth}`~molib.core.problem.Problem.gap` and reads $\alpha$ from `solution_quality_gap`.
 
 ## Exact methods

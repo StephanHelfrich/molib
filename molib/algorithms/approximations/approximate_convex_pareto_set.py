@@ -23,6 +23,8 @@ from typing import List,Set,Tuple
 from molib.algorithms._weight_set_polyhedron import image_halfspace, initial_outer_approximation
 from molib.core.image import Image
 from molib.core.problem import Problem
+from molib.core.solve import multiplicative_factor, solve
+from molib.scalarizations import WeightedSum
 
 
 ## VARIABLES
@@ -39,8 +41,8 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
     Parameters
     ----------
     problem : Problem
-        The instance of a biobjective(!) problem for the approximation set should be calculated. It is required that the method 'weighted_sum' is implemented 
-        and the attribute 'solution_quality_weighted_sum' is set to the appropriate float value greater than or equal to one that is guaranteed by weighted_sum.
+        The instance of a biobjective(!) problem for the approximation set should be calculated. It is required that the problem
+        provides a solver for ``WeightedSum`` with an exact or multiplicative guarantee alpha (see ``molib.core.solve``).
 
     epsilon : float
         Indicates the additional loss on the guaranteed convex approximtion factor. Required to be greater than 1.
@@ -49,13 +51,16 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
     Returns
     -------
     set
-        Set of images (with solutions) that constitutes a multiobjective '(1 + epsilon) * solution_quality_weighted_sum'-convex approximation set.
+        Set of images (with solutions) that constitutes a multiobjective '(1 + epsilon) * alpha'-convex approximation set.
 
 
     Raises
     ------
+    UnsupportedScalarizationError
+        If the problem provides no solver for the weighted sum.
+    GuaranteeNotSatisfiedError
+        If the solver has no multiplicative guarantee.
 
-    
     References
     ----------
     .. [1] Bazgan, C.; Herzel, A.; Ruzika, S.; Thielen, C. & Vanderpooten, D. "An Approximation Algorithm for a General Class of Parametric Optimization Problems."
@@ -63,6 +68,7 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
     """
 
     assert problem.nr_obj == 2, f"number of objectives of the problem is not equal to 2."
+    alpha = multiplicative_factor(problem, WeightedSum(np.ones(problem.nr_obj)))
 
 
     def mu(image_l, image_r):
@@ -78,10 +84,10 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
     convexParetoSet = set()
 
     # at most 1, such that the interval [c, 1/c] of weights is not empty
-    c = min(1.0, (epsilon * problem.LB) / (problem.solution_quality_weighted_sum * problem.UB))
+    c = min(1.0, (epsilon * problem.LB) / (alpha * problem.UB))
 
-    image_under_star = problem.weighted_sum([1, c])
-    image_above_star = problem.weighted_sum([1, 1/c])
+    image_under_star = solve(problem, WeightedSum([1, c])).image
+    image_above_star = solve(problem, WeightedSum([1, 1/c])).image
 
     Q = [(c,1/c,image_under_star,image_above_star)]
 
@@ -98,7 +104,7 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
         else:
             weight_m = mu(image_l,image_r)
             # interpolation of the values at weight_l and weight_r: up to the factor
-            # solution_quality_weighted_sum, a bound on the optimal value at weight_m
+            # alpha, a bound on the optimal value at weight_m
             bound = ( (weight_r - weight_m) * value(weight_l,image_l) + (weight_m - weight_l) * value(weight_r,image_r) ) / (weight_r - weight_l)
             if problem.type == "min":
                 close_enough = value(weight_m,image_l) <= (1 + epsilon) * bound
@@ -110,7 +116,7 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
                 convexParetoSet.add(image_l)
                 convexParetoSet.add(image_r)
             else:
-                image_m = problem.weighted_sum([1, weight_m])
+                image_m = solve(problem, WeightedSum([1, weight_m])).image
                 Q = Q + [ (weight_l,weight_m,image_l,image_m),(weight_m,weight_r,image_m,image_r)  ]
 
     return convexParetoSet
@@ -128,8 +134,8 @@ def DandY(problem: Problem, epsilon: float) -> Set[Image]:
     Parameters
     ----------
     problem : Problem
-        The instance of the problem for the approximation set should be calculated. It is required that the method 'weighted_sum' is implemented 
-        and the attribute 'solution_quality_weighted_sum' is set to the appropriate float value greater than or equal to one that is guaranteed by weighted_sum.
+        The instance of the problem for the approximation set should be calculated. It is required that the problem
+        provides a solver for ``WeightedSum`` with an exact or multiplicative guarantee alpha (see ``molib.core.solve``).
 
     epsilon : float
         Indicates the additional loss on the guaranteed convex approximtion factor.
@@ -138,13 +144,16 @@ def DandY(problem: Problem, epsilon: float) -> Set[Image]:
     Returns
     -------
     set
-        Set of images (with solutions) that constitutes a multiobjcetive '(1 + epsilon) * solution_quality_weighted_sum'-convex approximation set.
+        Set of images (with solutions) that constitutes a multiobjcetive '(1 + epsilon) * alpha'-convex approximation set.
 
 
     Raises
     ------
+    UnsupportedScalarizationError
+        If the problem provides no solver for the weighted sum.
+    GuaranteeNotSatisfiedError
+        If the solver has no multiplicative guarantee.
 
-    
     References
     ----------
     .. [1] Diakonikolas, I. "Approximation of Multiobjective Optimization Problems."
@@ -157,6 +166,7 @@ def DandY(problem: Problem, epsilon: float) -> Set[Image]:
 
     if epsilon <= 0:
         raise ValueError(f"epsilon must be positive, got {epsilon}")
+    multiplicative_factor(problem, WeightedSum(np.ones(problem.nr_obj)))     # raises if there is none
 
     p = problem.nr_obj
 
@@ -192,7 +202,7 @@ def DandY(problem: Problem, epsilon: float) -> Set[Image]:
             if weight in checked:
                 continue
             checked.add(weight)
-            convexParetoSet.add(problem.weighted_sum(list(weight)))
+            convexParetoSet.add(solve(problem, WeightedSum(list(weight))).image)
 
     return convexParetoSet
 
@@ -207,8 +217,8 @@ def GridFPTAA(problem: Problem, epsilon : float) -> Set[Image]:
     Parameters
     ----------
     problem : Problem
-        The instance of the problem for the approximation set should be calculated. It is required that the method 'weighted_sum' is implemented 
-        and the attribute 'solution_quality_weighted_sum' is set to the appropriate float value greater than or equal to one that is guaranteed by weighted_sum.
+        The instance of the problem for the approximation set should be calculated. It is required that the problem
+        provides a solver for ``WeightedSum`` with an exact or multiplicative guarantee alpha (see ``molib.core.solve``).
 
     epsilon : float
         Indicates the additional loss on the guaranteed convex approximtion factor. Required to be greater than 1.
@@ -217,13 +227,16 @@ def GridFPTAA(problem: Problem, epsilon : float) -> Set[Image]:
     Returns
     -------
     set
-        Set of images (with solutions) that constitutes a multiobjcetive '(1 + epsilon) * solution_quality_weighted_sum'-convex approximation set.
+        Set of images (with solutions) that constitutes a multiobjcetive '(1 + epsilon) * alpha'-convex approximation set.
 
 
     Raises
     ------
+    UnsupportedScalarizationError
+        If the problem provides no solver for the weighted sum.
+    GuaranteeNotSatisfiedError
+        If the solver has no multiplicative guarantee.
 
-    
     References
     ----------
     .. [1] Helfrich, S.; Herzel, A.; Ruzika, S. & Thielen, C. "An Approximation Algorithm for a General Class of Multi-Parametric Optimization Problems."
@@ -239,9 +252,9 @@ Journal of Combinatorial Optimization 44, 2022, pp. 1459-1494
         return 1
 
     # get/compute important constants
+    alpha = multiplicative_factor(problem, WeightedSum(np.ones(problem.nr_obj)))
     p = problem.nr_obj
     epsilon_dash = math.sqrt(1 + epsilon) - 1
-    alpha = problem.solution_quality_weighted_sum
     beta = (1 + epsilon_dash) * alpha
     c = (epsilon_dash * problem.LB) / (beta  * problem.UB)
 
@@ -257,7 +270,7 @@ Journal of Combinatorial Optimization 44, 2022, pp. 1459-1494
         # check if the weight is contained in Wapprox, if yes, call the solver
         if check_if_in_W(weights,c,epsilon_dash): 
             
-            obj_values = problem.weighted_sum(weights)
+            obj_values = solve(problem, WeightedSum(weights)).image
            
             convexParetoSet.add(obj_values)
 
@@ -273,8 +286,8 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
     Parameters
     ----------
     problem : Problem
-        The instance of the problem for the approximation set should be calculated. It is required that the method 'weighted_sum' is implemented 
-        and the attribute 'solution_quality_weighted_sum' is set to the appropriate float value greater than or equal to one that is guaranteed by weighted_sum.
+        The instance of the problem for the approximation set should be calculated. It is required that the problem
+        provides a solver for ``WeightedSum`` with an exact or multiplicative guarantee alpha (see ``molib.core.solve``).
 
     epsilon : float
         Indicates the additional loss on the guaranteed convex approximtion factor. 
@@ -283,13 +296,16 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
     Returns
     -------
     set
-        Set of images (with solutions) that constitutes a multiobjcetive '(1 + epsilon) * solution_quality_weighted_sum'-convex approximation set.
+        Set of images (with solutions) that constitutes a multiobjcetive '(1 + epsilon) * alpha'-convex approximation set.
 
 
     Raises
     ------
+    UnsupportedScalarizationError
+        If the problem provides no solver for the weighted sum.
+    GuaranteeNotSatisfiedError
+        If the solver has no multiplicative guarantee.
 
-    
     References
     ----------
     .. [1] Helfrich, S. "Approximation and Scalarization in Multiobjective Optimization". PhD Thesis, RPTU Kaiserslautern-Landau.
@@ -328,13 +344,13 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
         return tuple([i - z[0] for i in z])
 
     # get/compute important constants
+    alpha = multiplicative_factor(problem, WeightedSum(np.ones(problem.nr_obj)))
     p = problem.nr_obj
     epsilon_dash = 0.5*epsilon
-    alpha = problem.solution_quality_weighted_sum
     beta = (1 + epsilon_dash) * alpha
     c = (epsilon_dash * problem.LB) / (beta  * problem.UB)
 
-    y = problem.weighted_sum([1 for _ in range(p)])    
+    y = solve(problem, WeightedSum([1 for _ in range(p)])).image    
     
     convexParetoSet = set()
     convexParetoSet.add(y)
@@ -382,7 +398,7 @@ def FPTOAA(problem: Problem, epsilon: float) -> Set[Image]:
         w_line = [(1+epsilon_dash)**(z[i]) for i in range(p)]
 
         #solve routine
-        y = problem.weighted_sum( w_line )
+        y = solve(problem, WeightedSum( w_line )).image
         convexParetoSet.add(y)
         L.add(z)
 
