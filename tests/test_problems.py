@@ -39,6 +39,15 @@ def test_knapsack_generator_rejects_invalid_methods():
         kp.get_knapsack_instance(10, 2, method="conflicting")
 
 
+@pytest.mark.parametrize("seed", range(4))
+def test_uniform_knapsack_instances(seed):
+    profits, weights, capacity = kp.get_knapsack_instance(501, 2, bounds=(0, 20), seed=seed)
+    assert profits.shape == (501, 2)
+    assert profits.min() == 0 and profits.max() == 20
+    assert weights.min() == 1 and weights.max() == 20
+    assert capacity == np.ceil(weights.sum() / 2)
+
+
 @pytest.mark.parametrize("M", [1000, 100, 7])
 def test_conflicting_knapsack_instances(M):
     profits, weights, capacity = kp.get_knapsack_instance(5000, 3, bounds=(0, M), seed=0, method="conflicting")

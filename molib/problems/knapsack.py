@@ -124,45 +124,39 @@ def get_knapsack_instance(nr_items: int, nr_obj:int, bounds = (0,1000), seed = N
     '''
     generates a random knapsack instance with nr_items items and nr_obj objectives.
 
-    method: 'uniform':     independent profits and weights in {bounds[0], ..., bounds[1] - 1}; the capacity is half of
-                           the total weight, rounded down
+    method: 'uniform':     independent profits, drawn from {bounds[0], ..., bounds[1]}
             'conflicting': negatively correlated profits for three objectives. With M = bounds[1], f_1 is drawn from
                            {bounds[0], ..., M}, f_2 from {0, ..., M - f_1}, and f_3 from
-                           {max(0.9 M - f_1 - f_2, 0), ..., min(1.1 M - f_1 - f_2, M - f_1)}. The weights are drawn
-                           from {bounds[0], ..., M}, and the capacity is half of the total weight, rounded up.
-                           See Bazgan, Hugot and Vanderpooten (2009), "Implementing an Efficient FPTAS for the 0-1
-                           Multi-objective Knapsack Problem", EJOR 198(1), pp. 47-56.
+                           {max(0.9 M - f_1 - f_2, 0), ..., min(1.1 M - f_1 - f_2, M - f_1)}.
 
-    All weights are at least 1.
+    The weights are drawn from {max(bounds[0], 1), ..., bounds[1]}, and the capacity is half of the total weight,
+    rounded up. See Bazgan, Hugot and Vanderpooten (2009), "Implementing an Efficient FPTAS for the 0-1
+    Multi-objective Knapsack Problem", EJOR 198(1), pp. 47-56.
 
     returns profits as np.ndarray of shape nr_items x nr_obj, weights as np.ndarray of shape nr_items, and the capacity
     '''
+    if method not in ('uniform', 'conflicting'):
+        raise ValueError(f"method must be 'uniform' or 'conflicting', got {method!r}")
+    if method == 'conflicting' and nr_obj != 3:
+        raise ValueError(f"method 'conflicting' requires three objectives, got {nr_obj}")
+
     rng = np.random.RandomState(seed)
+    M = bounds[1]
 
     if method == 'uniform':
-        profits = rng.randint(bounds[0],bounds[1],size= [nr_items,nr_obj])
-        weights = rng.randint(max(bounds[0],1),bounds[1],size= nr_items)
-        capacity= int(np.sum(weights)/2)
-
-        return profits, weights, capacity
-
-    elif method == 'conflicting' and nr_obj == 3:
-        M = bounds[1]
+        profits = rng.randint(bounds[0], M + 1, size=[nr_items, nr_obj])
+    else:
         profit1 = rng.randint(bounds[0], M + 1, size=nr_items)
         profit2 = rng.randint(0, M - profit1 + 1)
         total = profit1 + profit2
         lb = np.maximum(9 * M // 10 - total, 0)
         ub = np.minimum(11 * M // 10 - total, M - profit1)
         profit3 = rng.randint(lb, ub + 1)
-
         profits = np.column_stack([profit1, profit2, profit3])
-        weights = rng.randint(max(bounds[0], 1), M + 1, size=nr_items)
-        capacity = (int(np.sum(weights)) + 1) // 2
-        return profits, weights, capacity
-    elif method == 'conflicting':
-        raise ValueError(f"method 'conflicting' requires three objectives, got {nr_obj}")
-    else:
-        raise ValueError(f"method must be 'uniform' or 'conflicting', got {method!r}")
+
+    weights = rng.randint(max(bounds[0], 1), M + 1, size=nr_items)
+    capacity = (int(np.sum(weights)) + 1) // 2
+    return profits, weights, capacity
 
 
 def read_knapsack_instance(path: str):
