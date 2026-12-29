@@ -6,3 +6,5 @@ Problems
 .. automodule:: molib.problems.knapsack
 
 .. automodule:: molib.problems.traveling_salesman
+
+.. automodule:: molib.problems.milp
