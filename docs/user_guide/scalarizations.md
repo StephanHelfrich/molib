@@ -37,6 +37,7 @@ invariant under negation (see {doc}`solving`).
 ## Implementing a new scalarization
 
 A new scalarization is a subclass of {class}`~molib.scalarizations.Scalarization` that implements
-`direction`, `value`, and, if it has additional constraints, `feasible` and `validate`. No
+`direction`, `value`, and, if it has additional constraints, `feasible` and `validate`. With
+`for_search_zone`, it can also be used in the generic upper bound method. No
 problem or algorithm has to be changed; a problem supports the new scalarization as soon as it
 registers a solver for it (see {doc}`custom_problems`).

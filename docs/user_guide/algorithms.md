@@ -4,7 +4,7 @@
 |---|---|---|---|
 | {func}`~molib.algorithms.exact_methods.dichotomic_search.dichotomic_search` | exact methods | weighted sum (exact) | all extreme supported nondominated images (two objectives) |
 | {func}`~molib.algorithms.exact_methods.outer_approximation.dual_outer_approximation` | exact methods | weighted sum (exact) | all extreme supported nondominated images |
-| {func}`~molib.algorithms.exact_methods.generic_upper_bound.generic_upper_bound` | exact methods | weighted Tchebycheff (exact) | all nondominated images; a representation with `approximation_thresholds` |
+| {func}`~molib.algorithms.exact_methods.generic_upper_bound.generic_upper_bound` | exact methods | weighted Tchebycheff, epsilon-constraint, or another one (exact) | all nondominated images; a representation with `approximation_thresholds` |
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.approximate_dichotomy` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set (two objectives) |
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.DandY` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.GridFPTAA` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
@@ -28,7 +28,7 @@ returns nondominated images also for weights with a zero entry, e.g. by lexicogr
 tie-breaking. Otherwise, the images found for such weights may be weakly nondominated only.
 
 The **generic upper bound method** of Klamroth, Lacour and Vanderpooten (2015) explores the
-search zones of local upper bounds with the augmented weighted Tchebycheff scalarization. It
+search zones of local upper bounds with a scalarization that can be chosen, see below. It
 supports minimization and maximization, approximation thresholds, initial images (e.g. from a
 weighted sum sweep), and a time limit. With `return_upper_bound_set=True`, it also returns the
 final {class}`~molib.core.local_upper_bound.LocalUpperBoundSet`, whose non-verified local upper
@@ -37,3 +37,27 @@ bounds describe the region that has not been explored.
 The bounds `LB` and `UB` of the generic upper bound method must contain all nondominated images.
 For three or more objectives, the componentwise maximum of the lexicographically optimal images
 is in general not an upper bound on the nadir point.
+
+### Scalarization of the generic upper bound method
+
+By default, the method uses the augmented weighted Tchebycheff scalarization, or the
+epsilon-constraint scalarization if the problem only provides a solver for the latter. The argument
+`scalarization` selects it explicitly:
+
+```python
+from molib.algorithms.exact_methods import generic_upper_bound
+from molib.scalarizations import EpsilonConstraint
+
+generic_upper_bound(problem, scalarization=EpsilonConstraint,
+                    scalarization_options={"objective": 1, "delta": 0.5})
+```
+
+Search zones are open sets, so the epsilon-constraint scalarization requires that every objective $j \ne k$ is
+better than its bound by at least `delta`. Images whose entries differ by less than `delta` can be
+missed; for integer images, every value between 0 and 1 is suitable.
+
+Other variants can be used without changing the algorithm: a scalarization has to implement the class
+method {meth}`~molib.scalarizations.Scalarization.for_search_zone`, which returns the scalarization for a
+given local upper bound, and the problem has to register a solver for it. A variant with a different
+objective function should be derived from {class}`~molib.scalarizations.Scalarization` and not from
+`WeightedTchebycheff`, because solvers for a scalarization are also used for its subclasses.
