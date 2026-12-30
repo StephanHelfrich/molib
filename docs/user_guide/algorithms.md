@@ -56,7 +56,7 @@ Search zones are open sets, so the epsilon-constraint scalarization requires tha
 better than its bound by at least `delta`. Images whose entries differ by less than `delta` can be
 missed; for integer images, every value between 0 and 1 is suitable.
 
-`HybridWeightedSum` (options `weights` and `delta`), `ModifiedWeightedTchebycheff` and
+`HybridWeightedSum` (options `weights` and `delta`), `AugmentedWeightedTchebycheff`, `ModifiedWeightedTchebycheff` and
 `ModifiedAugmentedWeightedTchebycheff` (option `augmentation`) and
 `PascolettiSerafini` can be selected in the same way.
 

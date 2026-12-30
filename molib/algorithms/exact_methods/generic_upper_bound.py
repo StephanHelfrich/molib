@@ -80,6 +80,8 @@ def generic_upper_bound(
       (default 1) and ``delta`` (default 1e-4), with the same restriction.
     - ``ModifiedWeightedTchebycheff`` with the same weights as ``WeightedTchebycheff``. Option
       ``augmentation`` (default 1e-6).
+    - ``AugmentedWeightedTchebycheff`` with the same weights. Option ``augmentation`` (default 1e-6),
+      relative to the smallest weight.
     - ``PascolettiSerafini`` with the point r and the direction u - r.
 
     Every other type of scalarization that implements ``for_search_zone`` can be used as well.

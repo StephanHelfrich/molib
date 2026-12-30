@@ -36,3 +36,6 @@ Scalarizations
 
 .. autoclass:: molib.scalarizations.ModifiedAugmentedWeightedTchebycheff
    :members:
+
+.. autoclass:: molib.scalarizations.AugmentedWeightedTchebycheff
+   :members:

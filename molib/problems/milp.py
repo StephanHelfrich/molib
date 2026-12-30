@@ -15,7 +15,8 @@ from scipy.sparse import csr_matrix, hstack, vstack
 from molib.core.image import Image
 from molib.core.problem import Problem
 from molib.core.solve import implements
-from molib.scalarizations import (ElasticConstraint, EpsilonConstraint, Gap, HybridWeightedSum,
+from molib.scalarizations import (AugmentedWeightedTchebycheff, ElasticConstraint, EpsilonConstraint, Gap,
+                                   HybridWeightedSum,
                                    ModifiedWeightedTchebycheff, PascolettiSerafini, WeightedPNorm, WeightedSum,
                                    WeightedTchebycheff)
 
@@ -190,6 +191,16 @@ class MILP(Problem):
         x = self._optimize(np.append(np.zeros(n), 1.0),
                            rows=np.r_[np.c_[D, -np.ones(p)], np.c_[D, np.zeros(p)]],
                            upper=np.append(np.zeros(p), np.full(p, self._sign())))
+        return self._nondominated_image(x)
+
+    @implements(AugmentedWeightedTchebycheff)
+    def _solve_augmented_weighted_tchebycheff(self, s: AugmentedWeightedTchebycheff):
+        # min t + rho * sum_i d_i  s.t.  t >= w_i d_i  with d = C x - r (min) or d = r - C x (max)
+        scale = s.weights.max() if s.weights.max() > 0 else 1.0     # also scales rho
+        weights = s.weights / scale
+        x = self._optimize(np.append(s.augmentation / scale * self._sign() * self.C.sum(axis=0), 1.0),
+                           rows=np.c_[self._sign() * weights[:, None] * self.C, -np.ones(self.nr_obj)],
+                           upper=self._sign() * weights * s.reference_point)
         return self._nondominated_image(x)
 
     @implements(ModifiedWeightedTchebycheff)

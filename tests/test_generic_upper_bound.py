@@ -6,7 +6,8 @@ from molib.algorithms.exact_methods import generic_upper_bound
 from molib.core import Problem, UnsupportedScalarizationError, implements, record_solves
 from molib.problems.image_set import ImageSetExact
 from molib.problems.milp import MILP
-from molib.scalarizations import (EpsilonConstraint, HybridWeightedSum, ModifiedAugmentedWeightedTchebycheff,
+from molib.scalarizations import (AugmentedWeightedTchebycheff, EpsilonConstraint, HybridWeightedSum,
+                                  ModifiedAugmentedWeightedTchebycheff,
                                   ModifiedWeightedTchebycheff, PascolettiSerafini, Scalarization, WeightedPNorm, WeightedSum, WeightedTchebycheff)
 
 from helpers import as_tuples, nondominated_set, random_images
@@ -90,7 +91,8 @@ def test_epsilon_constraint_with_milp(sense):
 
 
 SEARCH_ZONE_VARIANTS = pytest.mark.parametrize(
-    "scalarization", [HybridWeightedSum, ModifiedAugmentedWeightedTchebycheff, ModifiedWeightedTchebycheff, PascolettiSerafini])
+    "scalarization", [AugmentedWeightedTchebycheff, HybridWeightedSum, ModifiedAugmentedWeightedTchebycheff,
+                      ModifiedWeightedTchebycheff, PascolettiSerafini])
 
 
 @SEARCH_ZONE_VARIANTS
@@ -100,6 +102,15 @@ SEARCH_ZONE_VARIANTS = pytest.mark.parametrize(
 def test_other_scalarizations(scalarization, sense, p, seed):
     Y = random_images(60, p, seed, high=30)
     result = generic_upper_bound(ImageSetExact(Y, type=sense), scalarization=scalarization)
+    assert as_tuples(result) == nondominated_set(Y, sense)
+
+
+@SEARCH_ZONE_VARIANTS
+@pytest.mark.parametrize("sense", ["min", "max"])
+def test_objectives_with_different_ranges(scalarization, sense):
+    Y = random_images(60, 3, seed=0) * [1, 100, 10000]
+    problem = ImageSetExact(Y, type=sense)
+    result = generic_upper_bound(problem, LB=Y.min(axis=0), UB=Y.max(axis=0), scalarization=scalarization)
     assert as_tuples(result) == nondominated_set(Y, sense)
 
 

@@ -8,6 +8,7 @@ solved for a concrete problem; this is the task of {func}`~molib.core.solve.solv
 |---|---|---|
 | {class}`~molib.scalarizations.WeightedSum` | $\min_x \sum_i w_i f_i(x)$ | $\max_x \sum_i w_i f_i(x)$ |
 | {class}`~molib.scalarizations.WeightedTchebycheff` | $\min_x \max_i w_i (f_i(x) - r_i) + \rho \sum_i w_i (f_i(x) - r_i)$ | $\min_x \max_i w_i (r_i - f_i(x)) + \rho \sum_i w_i (r_i - f_i(x))$ |
+| {class}`~molib.scalarizations.AugmentedWeightedTchebycheff` | $\min_x \max_i w_i (f_i(x) - r_i) + \rho \sum_i (f_i(x) - r_i)$, $\rho > 0$ | $\min_x \max_i w_i (r_i - f_i(x)) + \rho \sum_i (r_i - f_i(x))$, $\rho > 0$ |
 | {class}`~molib.scalarizations.ModifiedAugmentedWeightedTchebycheff` | $\min_x \max_i w_i (f_i(x) - r_i) + \rho \sum_i w_i (f_i(x) - r_i)$, $\rho > 0$ | $\min_x \max_i w_i (r_i - f_i(x)) + \rho \sum_i w_i (r_i - f_i(x))$, $\rho > 0$ |
 | {class}`~molib.scalarizations.ModifiedWeightedTchebycheff` | $\min_x \max_i w_i (f_i(x) - r_i + \rho \sum_j (f_j(x) - r_j))$ | $\min_x \max_i w_i (r_i - f_i(x) + \rho \sum_j (r_j - f_j(x)))$ |
 | {class}`~molib.scalarizations.WeightedPNorm` | $\min_x \left(\sum_i (w_i (f_i(x) - r_i))^p\right)^{1/p}$ | $\min_x \left(\sum_i (w_i (r_i - f_i(x)))^p\right)^{1/p}$ |
@@ -25,6 +26,7 @@ returns `None` only if no image satisfies the bounds.
 - `WeightedPNorm` has the same optimal solutions as `WeightedSum` for $p = 1$ and as `WeightedTchebycheff`
   without augmentation for $p = \infty$ (`np.inf`).
 - `ModifiedAugmentedWeightedTchebycheff` is `WeightedTchebycheff` with $\rho > 0$ and uses the same solvers. In
+  `AugmentedWeightedTchebycheff` (Steuer and Choo, 1983), the augmentation term does not contain the weights. In
   `ModifiedWeightedTchebycheff` (Kaliszewski, 1987), the sum is part of the maximum instead.
 - `PascolettiSerafini` contains `WeightedTchebycheff` without augmentation ($r_i = 1 / w_i$) and
   `EpsilonConstraint` ($r$ is the $k$-th unit vector).
@@ -39,7 +41,8 @@ A scalarization is always interpreted in the optimization sense of the problem i
 `WeightedSum(w)` minimizes for a minimization problem and maximizes for a maximization problem.
 Problems are never negated. The method `direction(sense)` returns the optimization direction of
 the scalarization itself; the scalarizations that measure the distance to a reference point
-(`WeightedTchebycheff`, `ModifiedWeightedTchebycheff`, `WeightedPNorm`, `PascolettiSerafini`) are always
+(`WeightedTchebycheff`, `AugmentedWeightedTchebycheff`,
+`ModifiedAugmentedWeightedTchebycheff`, `ModifiedWeightedTchebycheff`, `WeightedPNorm`, `PascolettiSerafini`) are always
 minimized.
 
 ```python

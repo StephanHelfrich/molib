@@ -3,7 +3,8 @@ import pytest
 
 from molib.core import solve
 from molib.problems.image_set import ImageSetExact
-from molib.scalarizations import (ElasticConstraint, EpsilonConstraint, HybridWeightedSum,
+from molib.scalarizations import (AugmentedWeightedTchebycheff, ElasticConstraint, EpsilonConstraint,
+                                  HybridWeightedSum,
                                   ModifiedAugmentedWeightedTchebycheff, ModifiedWeightedTchebycheff,
                                   PascolettiSerafini, WeightedPNorm, WeightedSum, WeightedTchebycheff)
 
@@ -43,6 +44,18 @@ def test_epsilon_constraint():
     m = EpsilonConstraint(1, [2.5, -np.inf])
     assert np.array_equal(m.feasible(Y, "max"), [False, False, True, True])
     assert m.best_index(Y, "max") == 3
+
+
+def test_augmented_weighted_tchebycheff():
+    s = AugmentedWeightedTchebycheff([1, 2], [0, 0], augmentation=0.1)
+    assert np.allclose(s.value([[2, 3]], "min"), [6 + 0.1 * (2 + 3)])
+    t = AugmentedWeightedTchebycheff([1, 2], [5, 5], augmentation=0.1)
+    assert np.allclose(t.value([[3, 2]], "max"), [6 + 0.1 * (2 + 3)])
+    # the modified version with equal weights is the same up to the scaling of rho
+    modified = ModifiedAugmentedWeightedTchebycheff([2, 2], [0, 0], augmentation=0.1)
+    assert np.allclose(AugmentedWeightedTchebycheff([2, 2], [0, 0], 0.2).value(Y, "min"), modified.value(Y, "min"))
+    with pytest.raises(ValueError, match="positive"):
+        AugmentedWeightedTchebycheff([1, 1], [0, 0], augmentation=0)
 
 
 def test_modified_augmented_weighted_tchebycheff():
@@ -130,7 +143,8 @@ def test_validation_of_parameters(make):
 
 
 @pytest.mark.parametrize("s", [
-    ModifiedWeightedTchebycheff([1, 1], [0, 0]), WeightedPNorm([1, 1], [0, 0], 2), PascolettiSerafini([0, 0], [1, 1]),
+    AugmentedWeightedTchebycheff([1, 1], [0, 0]), ModifiedWeightedTchebycheff([1, 1], [0, 0]),
+    WeightedPNorm([1, 1], [0, 0], 2), PascolettiSerafini([0, 0], [1, 1]),
     HybridWeightedSum([1, 1], [1, 1]), ElasticConstraint(0, [1, 1], 1)], ids=lambda s: type(s).__name__)
 def test_number_of_objectives(s):
     s.validate(2)
