@@ -15,10 +15,12 @@ Solvers are methods of problem classes that are registered with the decorator ``
             ...                     # return an Image, None (infeasible) or a ScalarizationResult
 
 Algorithms check at the start whether the problem provides a suitable solver, see
-``check_exact_solver`` and ``multiplicative_factor``.
+``check_solver`` and ``multiplicative_factor``. Every result contains bounds ``lower`` and ``upper`` on the
+optimal value of the scalarization, which the algorithms use to decide where further scalarizations are needed.
 """
 import contextlib
 import contextvars
+import math
 import time
 import warnings
 from dataclasses import dataclass, field
@@ -42,7 +44,8 @@ __all__ = [
     "solver_info",
     "available_solvers",
     "multiplicative_factor",
-    "check_exact_solver",
+    "check_solver",
+    "warn_missing_bounds",
     "record_solves",
 ]
 
@@ -58,7 +61,7 @@ class GuaranteeNotSatisfiedError(ValueError):
 
 
 class InexactSolverWarning(UserWarning):
-    """An exact algorithm runs with a solver that does not guarantee optimal solutions."""
+    """An exact algorithm runs with a solver that yields no bounds on the optimal values."""
 
 
 # ---------------------------------------------------------------------------
@@ -66,7 +69,17 @@ class InexactSolverWarning(UserWarning):
 # ---------------------------------------------------------------------------
 @dataclass
 class ScalarizationResult:
-    """Result of solving a scalarization.
+    """Result of solving a scalarization: an image and an interval that contains the optimal value.
+
+    The interval [lower, upper] refers to the scalarization that was solved and does not depend on the
+    kind of approximation. If the scalarization is infeasible, the optimal value is np.inf
+    (minimization) or -np.inf (maximization).
+
+    A solver that returns a ScalarizationResult sets ``image`` and the bounds it knows, usually ``lower`` for
+    a scalarization that is minimized and ``upper`` for one that is maximized. Missing bounds are filled by ``solve``:
+    the value of the image bounds the optimal value on one side, and the guarantee of the registered solver on the
+    other side. A solver that missed its guarantee in a particular call has to set this other bound itself
+    (-np.inf or np.inf if it knows none).
 
     Attributes
     ----------
@@ -74,47 +87,63 @@ class ScalarizationResult:
         Image (with solutions) of the returned solution; None if no solution was found.
     status : str
         "solved" or "infeasible" for native solvers that return an image or None; solvers that
-        return a ScalarizationResult may use further values (e.g. "optimal", "time_limit").
+        return a ScalarizationResult may use further values (e.g. "time_limit").
     value : float or None
         Value of the scalarization at ``image``.
-    dual_bound : float or None
-        Bound on the optimal value of the scalarization, if the solver provides one.
-    guarantee : Guarantee
-        Guarantee of this result. Filled with the guarantee of the registered solver unless the
-        solver sets it itself (e.g. Guarantee.none() if a time limit was reached).
+    lower, upper : float
+        Bounds on the optimal value of the scalarization, lower <= OPT <= upper.
     runtime : float
         Running time of the solver in seconds.
     solver : str
         Name of the solver.
     scalarization : Scalarization or None
         The scalarization that was solved.
+    direction : str or None
+        Optimization direction ("min" or "max") of the scalarization.
     """
     image: Optional[Image]
     status: str = "solved"
     value: Optional[float] = None
-    dual_bound: Optional[float] = None
-    guarantee: Optional[Guarantee] = None
+    lower: Optional[float] = None
+    upper: Optional[float] = None
     runtime: float = 0.0
     solver: str = ""
     scalarization: Optional[Scalarization] = None
-    direction: Optional[str] = None     # optimization direction of the scalarization
+    direction: Optional[str] = None
 
     @property
     def found(self) -> bool:
         return self.image is not None
 
     @property
-    def realized_factor(self) -> Optional[float]:
-        """A posteriori multiplicative quality from value and dual bound, or None.
+    def bound(self) -> float:
+        """The bound that no solution can beat: ``lower`` for minimization and ``upper`` for maximization."""
+        return self.lower if self.direction == "min" else self.upper
 
-        For minimization value / dual_bound, for maximization dual_bound / value. Requires
-        positive values.
+    @property
+    def additive_error(self) -> Optional[float]:
+        """Bound on the additive error of the image, or None if there is no image.
+
+        value - lower for minimization and upper - value for maximization. This can be larger than
+        upper - lower, because the solver may know a better bound than the value of its image.
         """
-        if self.value is None or self.dual_bound is None or self.direction is None:
+        if self.value is None:
             return None
-        if self.direction == "min":
-            return self.value / self.dual_bound if self.dual_bound > 0 else None
-        return self.dual_bound / self.value if self.value > 0 else None
+        return max(0.0, self.value - self.lower if self.direction == "min" else self.upper - self.value)
+
+    @property
+    def multiplicative_factor(self) -> Optional[float]:
+        """Bound on the multiplicative error of the image, or None if there is no image.
+
+        value / lower for minimization and upper / value for maximization; np.inf if the denominator is
+        not positive, unless the image is optimal.
+        """
+        if self.value is None:
+            return None
+        small, large = (self.lower, self.value) if self.direction == "min" else (self.value, self.upper)
+        if large <= small:
+            return 1.0
+        return large / small if small > 0 else math.inf
 
 
 @dataclass(frozen=True)
@@ -244,19 +273,26 @@ def multiplicative_factor(problem, scalarization: type) -> float:
     return info.guarantee.factor
 
 
-def check_exact_solver(problem, scalarization: type, algorithm: str) -> None:
-    """Check that the problem provides an exact solver for a type of scalarization.
+def check_solver(problem, scalarization: type) -> None:
+    """Raise an UnsupportedScalarizationError if the problem provides no solver for a type of scalarization.
 
-    Exact algorithms call this function at the start. An UnsupportedScalarizationError is raised if
-    there is no solver, and an InexactSolverWarning is issued if the solver is not exact. The function
-    must be called directly by the algorithm, so that the warning points to the caller of the algorithm.
+    Algorithms call this function at the start.
     """
-    info, _ = _find_solver(problem, scalarization)
-    if not info.guarantee.is_exact:
+    _find_solver(problem, scalarization)
+
+
+def warn_missing_bounds(result, problem, scalarization: type, algorithm: str) -> None:
+    """Issue an InexactSolverWarning if some solve of an algorithm yielded an image without a bound.
+
+    Then, the error of the returned set may be unknown. The function must be called directly by the
+    algorithm, so that the warning points to the caller of the algorithm.
+    """
+    if result.unbounded_solves:
+        info, _ = _find_solver(problem, scalarization)
         warnings.warn(
-            f"{algorithm} requires an exact solver for {scalarization.__name__}, but solver "
-            f"{info.name!r} of {type(problem).__name__} guarantees {info.guarantee}; the result may "
-            f"be incomplete or contain other images", InexactSolverWarning, stacklevel=3)
+            f"{algorithm}: solver {info.name!r} of {type(problem).__name__} yields no bound on the optimal value "
+            f"of {scalarization.__name__}; the result may be incomplete, and its error may be unknown",
+            InexactSolverWarning, stacklevel=3)
 
 
 # ---------------------------------------------------------------------------
@@ -352,20 +388,39 @@ def solve(problem, scalarization: Scalarization, require: Optional[Guarantee] = 
 def _to_result(output, problem, scalarization, info: SolverInfo, runtime: float) -> ScalarizationResult:
     if isinstance(output, ScalarizationResult):
         result = output
+        if result.image is None and result.status == "solved":
+            result.status = "infeasible"
     elif output is None:
         result = ScalarizationResult(image=None, status="infeasible")
     else:
-        image = output if isinstance(output, Image) else Image(output)
-        result = ScalarizationResult(image=image, status="solved")
+        result = ScalarizationResult(image=output)
+    if result.image is not None and not isinstance(result.image, Image):
+        result.image = Image(result.image)
 
     result.scalarization = scalarization
     result.direction = scalarization.direction(problem.type)
     if not result.solver:
         result.solver = info.name
-    if result.guarantee is None:
-        result.guarantee = info.guarantee
     if not result.runtime:
         result.runtime = runtime
     if result.image is not None and result.value is None:
         result.value = float(scalarization.value(np.asarray(result.image, dtype=float), problem.type)[0])
+    _complete_bounds(result, info.guarantee)
     return result
+
+
+def _complete_bounds(result: ScalarizationResult, guarantee: Guarantee) -> None:
+    """Fill missing bounds with the value of the image and the guarantee of the solver."""
+    if result.image is not None:
+        lower, upper = result.scalarization.optimal_value_bounds(result.value, guarantee, result.direction)
+    elif result.status == "infeasible":
+        lower = upper = math.inf if result.direction == "min" else -math.inf
+    else:
+        lower, upper = -math.inf, math.inf
+    attained = upper if result.direction == "min" else lower       # value of a feasible solution
+    result.lower = lower if result.lower is None else float(result.lower)
+    result.upper = upper if result.upper is None else float(result.upper)
+    if result.image is not None:
+        # OPT is at least as good as the image; this also removes rounding errors of the solver
+        clip = min if result.direction == "min" else max
+        result.lower, result.upper = clip(result.lower, attained), clip(result.upper, attained)

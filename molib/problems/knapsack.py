@@ -2,7 +2,7 @@
 from molib.core.guarantees import Guarantee
 from molib.core.image import Image
 from molib.core.problem import Problem
-from molib.core.solve import implements
+from molib.core.solve import ScalarizationResult, implements
 from molib.scalarizations import WeightedSum
 import numpy as np
 import ast
@@ -85,14 +85,30 @@ class KnapsackExact(Knapsack):
 
 
 class KnapsackGreedy(Knapsack):
-    """2-approximate weighted sum algorithm: better one of the greedy solution and the best single item."""
+    """2-approximate weighted sum algorithm: better one of the greedy solution and the best single item.
+
+    The upper bound on the optimal value is the optimal value of the linear relaxation (Dantzig), which is
+    usually much closer to the value of the solution than the factor 2.
+    """
 
     @implements(WeightedSum, guarantee=Guarantee.multiplicative(2))
-    def _solve_weighted_sum(self, s: WeightedSum) -> Image:
+    def _solve_weighted_sum(self, s: WeightedSum) -> ScalarizationResult:
         weights = s.weights.tolist()
 
         # sort items in decreasing efficiency (item_profit * weights) / item_weight, lexicographic: efficiency, then profit vector
-        items = sorted(self.items, key = lambda item: (sum(item[2][dim] * weights[dim] for dim in range(self.nr_obj)) / item[1] , item[2].tolist()), reverse = True)
+        items = sorted((item for item in self.items if item[1] <= self.capacity), key = lambda item: (sum(item[2][dim] * weights[dim] for dim in range(self.nr_obj)) / item[1] , item[2].tolist()), reverse = True)
+
+        if not items:
+            return Image(np.zeros(self.nr_obj), solution=[])
+
+        # linear relaxation: items in this order, the first one that does not fit is split
+        upper, remaining_capacity = 0.0, self.capacity
+        for item in items:
+            fraction = min(1.0, remaining_capacity / item[1])
+            upper += fraction * float(item[2] @ s.weights)
+            remaining_capacity -= fraction * item[1]
+            if fraction < 1:
+                break
 
         # add items according to order until capacity is exhausted
         opt_sol = []
@@ -117,8 +133,7 @@ class KnapsackGreedy(Knapsack):
             opt_sol = [best_item[0]]
             image = best_item[2]
 
-        image = Image(np.array(image),solution=sorted(opt_sol))
-        return image
+        return ScalarizationResult(Image(np.array(image), solution=sorted(opt_sol)), upper=upper)
 
 def get_knapsack_instance(nr_items: int, nr_obj:int, bounds = (0,1000), seed = None, method = 'uniform'):
     '''

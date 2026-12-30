@@ -26,8 +26,20 @@ A registered method is called as `method(self, scalarization)` and returns
 
 - an {class}`~molib.core.image.Image` (with the solution in `solutions`),
 - `None` if the scalarization has no feasible solution, or
-- a {class}`~molib.core.solve.ScalarizationResult`, e.g. to report a status, a dual bound, or a
-  weaker guarantee for this particular call.
+- a {class}`~molib.core.solve.ScalarizationResult`, e.g. to report a status or a bound on the optimal value.
+
+If the algorithm knows a bound on the optimal value, it should return it, because the algorithms of molib stop earlier
+and report a smaller error with better bounds:
+
+```python
+from molib.core import ScalarizationResult
+
+return ScalarizationResult(Image(objective_vector, solution=solution), lower=lower_bound)
+```
+
+For a scalarization that is maximized, the argument is `upper`. The bound refers to the value of the scalarization with
+the given weights and constants. Without it, the bound is derived from `guarantee`. If a call misses the
+guarantee, e.g. at a time limit, the solver has to set the bound itself (`lower=-np.inf` if it knows none).
 
 The argument `guarantee` of `implements` is a {class}`~molib.core.guarantees.Guarantee`, the name
 of an attribute of the problem that holds a multiplicative factor (e.g.

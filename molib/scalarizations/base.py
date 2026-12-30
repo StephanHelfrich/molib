@@ -1,6 +1,7 @@
 """Base class of all scalarizations."""
 from abc import ABC, abstractmethod
-from typing import Optional
+from typing import Optional, Tuple
+import math
 
 import numpy as np
 
@@ -60,6 +61,48 @@ class Scalarization(ABC):
             Further parameters of the scalarization.
         """
         raise NotImplementedError(f"{cls.__name__} cannot be used to explore search zones")
+
+    # ------------------------------------------------------------------ bounds on the optimal value
+    def optimal_value_bounds(self, value: float, guarantee, direction: str) -> Tuple[float, float]:
+        """Interval that contains the optimal value if a solver with ``guarantee`` returns an image with ``value``.
+
+        For minimization, it is [value, value] for an exact solver, [value - delta, value] for an additive
+        guarantee, [value / alpha, value] for a multiplicative one, and (-inf, value] without a guarantee.
+        """
+        sign = 1.0 if direction == "min" else -1.0
+        if guarantee.kind == "exact":
+            bound = value
+        elif guarantee.kind == "additive":
+            bound = value - sign * guarantee.factor
+        elif guarantee.kind == "multiplicative" and value >= 0:
+            bound = value / guarantee.factor if direction == "min" else value * guarantee.factor
+        else:
+            bound = -sign * math.inf
+        return (bound, value) if direction == "min" else (value, bound)
+
+    def excludes(self, corner, bound: float, sense: str) -> bool:
+        """True iff the bound on the optimal value proves that no image is strictly better than ``corner`` in
+        every component (minimization: value(corner) <= bound). Requires that the value is strictly monotone."""
+        if not self.feasible(corner, sense)[0]:
+            return False
+        value = float(self.value(corner, sense)[0])
+        return value <= bound if self.direction(sense) == "min" else value >= bound
+
+    def excluded_corner(self, corner, reference_point, bound: float, sense: str) -> np.ndarray:
+        """Point c such that no image is strictly better than c in every component, as close to ``corner`` as the
+        bound on the optimal value permits. Here, c lies on the segment from the reference point to
+        ``corner``. Used to determine the error of a search zone."""
+        corner, reference_point = np.asarray(corner, dtype=float), np.asarray(reference_point, dtype=float)
+        if self.excludes(corner, bound, sense):
+            return corner
+        low, high = 0.0, 1.0
+        for _ in range(50):
+            mid = (low + high) / 2
+            if self.excludes(reference_point + mid * (corner - reference_point), bound, sense):
+                low = mid
+            else:
+                high = mid
+        return reference_point + low * (corner - reference_point)
 
     # ------------------------------------------------------------------ helpers
     def is_better(self, a: float, b: float, sense: str, tol: float = 0.0) -> bool:

@@ -58,6 +58,12 @@ class EpsilonConstraint(Scalarization):
             return np.all(Y[:, others] <= self.bounds[others], axis=1)
         return np.all(Y[:, others] >= self.bounds[others], axis=1)
 
+    def excluded_corner(self, corner, reference_point, bound: float, sense: str) -> np.ndarray:
+        better = np.minimum if sense == "min" else np.maximum
+        limits = self.bounds.copy()
+        limits[self.objective] = bound
+        return better(np.asarray(corner, dtype=float), limits)
+
     def validate(self, nr_obj: int) -> None:
         _check_length(self.bounds, nr_obj, "bounds")
 

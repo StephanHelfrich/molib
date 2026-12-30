@@ -6,8 +6,7 @@ from scipy.spatial import HalfspaceIntersection
 
 from molib.core.image import Image
 from molib.core.problem import Problem
-from molib.core.solve import solver_info
-from molib.scalarizations import WeightedSum
+from molib.core.solve import ScalarizationResult
 
 
 def image_halfspace(problem: Problem, y: Image) -> list:
@@ -18,17 +17,17 @@ def image_halfspace(problem: Problem, y: Image) -> list:
     return (sign * (y[-1] - y[:-1])).tolist() + [sign, -sign * y[-1]]
 
 
-def initial_outer_approximation(problem: Problem, y: Image) -> Tuple[HalfspaceIntersection, float]:
-    """Outer approximation given by the image y of a weighted sum solution for equal weights.
+def initial_outer_approximation(problem: Problem, result: ScalarizationResult) -> Tuple[HalfspaceIntersection, float]:
+    """Outer approximation given by the result of the weighted sum for the weights (1, ..., 1).
 
     The polyhedron consists of all points (w_1, ..., w_{p-1}, v) with w in the weight simplex,
-    the halfspace of y, and v >= 0 (minimization) or v <= v_max (maximization).
+    the halfspace of its image y, and v >= 0 (minimization) or v <= v_max (maximization).
 
     Qhull needs a point in the interior of the polyhedron that also stays in the interior when
     the halfspaces of further images are added. For equal weights,
 
-    - minimization: the value of every image is at least w^T y / alpha, where alpha is the
-      guarantee of the weighted sum solver, so half of this value is used,
+    - minimization: the value of every image is at least the lower bound of the result, so half of this
+      bound is used. If the bound is not positive, the lower bounds LB of the problem are used instead,
     - maximization: the value of every image is at most UB, so a point between UB and
       v_max = 2 * UB is used. For v_max = UB, there is no interior point if w^T y = UB.
 
@@ -38,7 +37,7 @@ def initial_outer_approximation(problem: Problem, y: Image) -> Tuple[HalfspaceIn
         The (incremental) polyhedron and v_max (infinity for minimization).
     """
     p = problem.nr_obj
-    value = float(np.mean(np.asarray(y, dtype=float)))
+    y = result.image
 
     halfspaces = [image_halfspace(problem, y)]
     halfspaces.append([1.0] * (p - 1) + [0.0, -1.0])                # w_1 + ... + w_{p-1} <= 1
@@ -47,9 +46,15 @@ def initial_outer_approximation(problem: Problem, y: Image) -> Tuple[HalfspaceIn
 
     if problem.type == "min":
         v_max = float("inf")
-        guarantee = solver_info(problem, WeightedSum).guarantee
-        alpha = guarantee.factor if guarantee.kind == "multiplicative" else 1.0
-        v_interior = value / (2 * alpha)
+        lower = result.lower / p
+        if not lower > 0:
+            try:
+                lower = float(np.mean(problem.get_bounds()[0]))
+            except AttributeError:
+                pass
+        if not lower > 0:       # nothing is known
+            lower = 1e-3 * float(np.mean(np.asarray(y, dtype=float)))
+        v_interior = lower / 2
         halfspaces.append([0.0] * (p - 1) + [-1.0, 0.0])            # v >= 0
     else:
         UB = float(np.max(problem.get_bounds()[1]))

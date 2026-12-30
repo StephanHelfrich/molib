@@ -60,6 +60,10 @@ class HybridWeightedSum(Scalarization):
         Y = np.atleast_2d(np.asarray(Y, dtype=float))
         return np.all(Y <= self.bounds if sense == "min" else Y >= self.bounds, axis=1)
 
+    def excluded_corner(self, corner, reference_point, bound: float, sense: str) -> np.ndarray:
+        better = np.minimum if sense == "min" else np.maximum
+        return super().excluded_corner(better(np.asarray(corner, dtype=float), self.bounds), reference_point, bound, sense)
+
     def validate(self, nr_obj: int) -> None:
         _check_length(self.weights, nr_obj, "weights")
 

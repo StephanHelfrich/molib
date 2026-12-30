@@ -17,10 +17,11 @@ Helfrich, S. "Approximation and Scalarization in Multiobjective Optimization". P
 import numpy as np
 import math
 import itertools
-from typing import List,Set,Tuple
+from typing import List, Tuple
 
 from molib.algorithms._weight_set_polyhedron import image_halfspace, initial_outer_approximation
-from molib.core.image import Image
+from molib.core.approximation_set import ConvexApproximationSet, meets_target
+from molib.core.guarantees import Guarantee
 from molib.core.problem import Problem
 from molib.core.solve import multiplicative_factor, solve
 from molib.scalarizations import WeightedSum
@@ -29,8 +30,14 @@ from molib.scalarizations import WeightedSum
 TOL = 1e-6
 
 
+def _empty_set(problem: Problem, epsilon: float, alpha: float) -> ConvexApproximationSet:
+    """Empty set with the guaranteed factor and the bounds LB (minimization) or UB (maximization)."""
+    LB, UB = problem.get_bounds()
+    return ConvexApproximationSet(sense=problem.type, guarantee=Guarantee.from_factor((1 + epsilon) * alpha),
+                                  corner_bounds=LB if problem.type == "min" else UB)
 
-def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
+
+def approximate_dichotomy(problem: Problem, epsilon : float) -> ConvexApproximationSet:
     """General Approximation Algorithm of Bazgan et al. for biobjective optimization problems
 
     Obtain a multiobjective convex approximation set by the General Convex Approximation Algorithm of Bazgan et al. [1]_. 
@@ -48,8 +55,10 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
 
     Returns
     -------
-    set
+    ConvexApproximationSet
         Set of images (with solutions) that constitutes a multiobjective '(1 + epsilon) * alpha'-convex approximation set.
+        Its method ``multiplicative_factor()`` returns this factor or a smaller one that follows from the bounds
+        of the solver, and ``additive_error()`` returns the corresponding additive error.
 
 
     Raises
@@ -81,21 +90,22 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
     def value(weight, image):
         return sign * (image[0] + weight * image[1])
 
-    convexParetoSet = set()
+    convexParetoSet = _empty_set(problem, epsilon, alpha)
+    target = Guarantee.multiplicative(1 + epsilon)
 
     # at most 1, such that the interval [c, 1/c] of weights is not empty
     c = min(1.0, (epsilon * LB) / (alpha * UB))
 
-    image_under_star = solve(problem, WeightedSum([1, c])).image
-    image_above_star = solve(problem, WeightedSum([1, 1/c])).image
+    # the bounds refer to the weights (1, weight), so the stored bounds for the sum 1 are scaled
+    under_star = solve(problem, WeightedSum([1, c]))
+    above_star = solve(problem, WeightedSum([1, 1/c]))
+    convexParetoSet.record(under_star)
+    convexParetoSet.record(above_star)
 
-    Q = [(c,1/c,image_under_star,image_above_star)]
-
-    convexParetoSet.add(image_under_star)
-    convexParetoSet.add(image_above_star)
+    Q = [(c,1/c,under_star.image,above_star.image,under_star.bound,above_star.bound)]
 
     while len(Q) > 0:
-        weight_l,weight_r,image_l,image_r = Q.pop(0)
+        weight_l,weight_r,image_l,image_r,bound_l,bound_r = Q.pop(0)
 
         if value(weight_r,image_l) <= value(weight_r,image_r):
             convexParetoSet.add(image_l)
@@ -112,17 +122,23 @@ def approximate_dichotomy(problem: Problem, epsilon : float) -> Set[Image]:
                 # value and bound are negated: w^T y >= bound / (1 + epsilon)
                 close_enough = (1 + epsilon) * value(weight_m,image_l) <= bound
 
+            # the same with the bounds of the solver on the optimal values, without the factor alpha
+            solver_bound = ( (weight_r - weight_m) * bound_l + (weight_m - weight_l) * bound_r ) / (weight_r - weight_l)
+            close_enough = close_enough or meets_target(target, sign * value(weight_m,image_l), solver_bound, problem.type)
+
             if close_enough:
                 convexParetoSet.add(image_l)
                 convexParetoSet.add(image_r)
             else:
-                image_m = solve(problem, WeightedSum([1, weight_m])).image
-                Q = Q + [ (weight_l,weight_m,image_l,image_m),(weight_m,weight_r,image_m,image_r)  ]
+                solved = solve(problem, WeightedSum([1, weight_m]))
+                convexParetoSet.add_bound(solved)
+                image_m, bound_m = solved.image, solved.bound
+                Q = Q + [ (weight_l,weight_m,image_l,image_m,bound_l,bound_m),(weight_m,weight_r,image_m,image_r,bound_m,bound_r)  ]
 
     return convexParetoSet
 
 
-def diakonikolas_yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
+def diakonikolas_yannakakis(problem: Problem, epsilon: float) -> ConvexApproximationSet:
     """General Approximation Algorithm of Diakonikolas and Yannakakis
 
     Obtain a multiobjective convex approximation set by the General Convex Approximation Algorithm of Diakonikolas and Yannakakis [1]_, [2]_.
@@ -143,8 +159,10 @@ def diakonikolas_yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
 
     Returns
     -------
-    set
+    ConvexApproximationSet
         Set of images (with solutions) that constitutes a multiobjective '(1 + epsilon) * alpha'-convex approximation set.
+        Its method ``multiplicative_factor()`` returns this factor or a smaller one that follows from the bounds
+        of the solver, and ``additive_error()`` returns the corresponding additive error.
 
 
     Raises
@@ -164,7 +182,7 @@ def diakonikolas_yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
        Problems: A Survey." INFORMS Journal on Computing 33(4), 2021, pp. 1284-1299.
     """
     # raises an error if there is no suitable solver
-    multiplicative_factor(problem, WeightedSum)
+    alpha = multiplicative_factor(problem, WeightedSum)
     LB, UB = problem.get_positive_bounds()
 
     if epsilon <= 0:
@@ -191,7 +209,7 @@ def diakonikolas_yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
 
     balanced = [k for k in itertools.product(range(k_min, M + 1), repeat = p) if max(k) == M]
 
-    convexParetoSet = set()
+    convexParetoSet = _empty_set(problem, epsilon, alpha)
     checked = set()     # different pairs (r, k) can yield multiples of the same weight vector
 
     for r in itertools.product(range(r_max + 1), repeat = p):
@@ -204,13 +222,13 @@ def diakonikolas_yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
             if weight in checked:
                 continue
             checked.add(weight)
-            convexParetoSet.add(solve(problem, WeightedSum(list(weight))).image)
+            convexParetoSet.record(solve(problem, WeightedSum(list(weight))))
 
     return convexParetoSet
 
 
 
-def grid_approximation(problem: Problem, epsilon : float) -> Set[Image]:
+def grid_approximation(problem: Problem, epsilon : float) -> ConvexApproximationSet:
     """General Approximation Algorithm of Helfrich
 
     Obtain a multiobjective convex approximation set by the General Convex Approximation Algorithm of Helfrich [1]_
@@ -228,8 +246,10 @@ def grid_approximation(problem: Problem, epsilon : float) -> Set[Image]:
 
     Returns
     -------
-    set
+    ConvexApproximationSet
         Set of images (with solutions) that constitutes a multiobjective '(1 + epsilon) * alpha'-convex approximation set.
+        Its method ``multiplicative_factor()`` returns this factor or a smaller one that follows from the bounds
+        of the solver, and ``additive_error()`` returns the corresponding additive error.
 
 
     Raises
@@ -262,7 +282,7 @@ def grid_approximation(problem: Problem, epsilon : float) -> Set[Image]:
     beta = (1 + epsilon_dash) * alpha
     c = (epsilon_dash * LB) / (beta  * UB)
 
-    convexParetoSet = set()
+    convexParetoSet = _empty_set(problem, epsilon, alpha)
 
     lb = int(np.floor(    np.log((c**(p - 1))/(math.factorial(p)))   /  np.log(1 + epsilon_dash) ))
     ub = int(np.ceil(    np.log( (math.factorial(p)) / (c**(p - 1)) )  /  np.log(1 +epsilon_dash) ))
@@ -274,14 +294,12 @@ def grid_approximation(problem: Problem, epsilon : float) -> Set[Image]:
         # check if the weight is contained in Wapprox, if yes, call the solver
         if check_if_in_W(weights,c,epsilon_dash): 
             
-            obj_values = solve(problem, WeightedSum(weights)).image
-           
-            convexParetoSet.add(obj_values)
+            convexParetoSet.record(solve(problem, WeightedSum(weights)))
 
     return convexParetoSet
 
 
-def approximate_outer_approximation(problem: Problem, epsilon: float) -> Set[Image]:
+def approximate_outer_approximation(problem: Problem, epsilon: float) -> ConvexApproximationSet:
     """General Approximation Algorithm of Helfrich via dual Benson
 
     Obtain a multiobjective convex approximation set by the General Convex Approximation Algorithm of Helfrich [1]_
@@ -299,8 +317,10 @@ def approximate_outer_approximation(problem: Problem, epsilon: float) -> Set[Ima
 
     Returns
     -------
-    set
+    ConvexApproximationSet
         Set of images (with solutions) that constitutes a multiobjective '(1 + epsilon) * alpha'-convex approximation set.
+        Its method ``multiplicative_factor()`` returns this factor or a smaller one that follows from the bounds
+        of the solver, and ``additive_error()`` returns the corresponding additive error.
 
 
     Raises
@@ -355,14 +375,14 @@ def approximate_outer_approximation(problem: Problem, epsilon: float) -> Set[Ima
     beta = (1 + epsilon_dash) * alpha
     c = (epsilon_dash * LB) / (beta  * UB)
 
-    y = solve(problem, WeightedSum([1 for _ in range(p)])).image    
-    
-    convexParetoSet = set()
-    convexParetoSet.add(y)
+    convexParetoSet = _empty_set(problem, epsilon, alpha)
+    target = Guarantee.multiplicative(1 + epsilon)
 
+    first = solve(problem, WeightedSum([1 for _ in range(p)]))
+    convexParetoSet.record(first)
 
     # initialize outer approximation with initial solution
-    outer_approximation, v_max = initial_outer_approximation(problem, y)
+    outer_approximation, v_max = initial_outer_approximation(problem, first)
 
     # get extreme points of outer_approximation as list
     vertices = outer_approximation.intersections.tolist()
@@ -388,7 +408,8 @@ def approximate_outer_approximation(problem: Problem, epsilon: float) -> Set[Ima
                 next_vertex[i] = 1.0 
 
         # boundary rounding
-        w_line, flag = boundary_rounding(next_vertex[:-1] + [1 - sum(i for i in next_vertex[:-1])] ,c)
+        weights = next_vertex[:-1] + [1 - sum(i for i in next_vertex[:-1])]
+        w_line, flag = boundary_rounding(weights ,c)
 
         # grid rounding
         if flag:
@@ -400,15 +421,20 @@ def approximate_outer_approximation(problem: Problem, epsilon: float) -> Set[Ima
         if z in L:
             continue
 
+        # skip if the bounds known so far prove that the images found are good enough at this vertex
+        weights = np.clip(weights, 0.0, 1.0)
+        if meets_target(target, next_vertex[-1], convexParetoSet.bound_at(weights / weights.sum()), problem.type):
+            continue
+
         w_line = [(1+epsilon_dash)**(z[i]) for i in range(p)]
 
         # solve weighted sum
-        y = solve(problem, WeightedSum( w_line )).image
-        convexParetoSet.add(y)
+        solved = solve(problem, WeightedSum( w_line ))
+        convexParetoSet.record(solved)
         L.add(z)
 
         # add halfspace for obtained solution
-        outer_approximation.add_halfspaces(np.array([image_halfspace(problem, y)]))
+        outer_approximation.add_halfspaces(np.array([image_halfspace(problem, solved.image)]))
 
         vertices = outer_approximation.intersections.tolist()
 

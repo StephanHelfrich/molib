@@ -15,6 +15,11 @@ Solving scalarizations
 
 .. automodule:: molib.core.guarantees
 
+Approximation sets
+------------------
+
+.. automodule:: molib.core.approximation_set
+
 Dominance and local upper bounds
 --------------------------------
 

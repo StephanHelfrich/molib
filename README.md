@@ -177,6 +177,8 @@ convex_approximation_set = apc.approximate_outer_approximation(problem,eps)
 
 ```
 
+The returned set knows its error: `convex_approximation_set.multiplicative_factor()` is at most $(1 + \varepsilon) \cdot 2$ and `convex_approximation_set.additive_error()` is the corresponding additive error. Both follow from bounds on the optimal values of the weighted sums. If a solver knows a better bound than its guarantee, it can return `ScalarizationResult(image, lower=...)`, which reduces the number of weighted sums and the reported error.
+
 ## Development
 
 ```bash
