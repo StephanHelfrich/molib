@@ -60,6 +60,34 @@ def test_update_keeps_image_solutions():
     assert image.solutions == ["x"]
 
 
+@pytest.mark.parametrize("method", METHODS)
+@pytest.mark.parametrize("largest_first", [True, False])
+def test_selection_uses_measure_of_defining_images(method, largest_first):
+    """The selected upper bound has the extreme measure among all non-verified ones, also if images have
+    equal entries or are inserted repeatedly."""
+    p = 3
+    Y = random_images(30, p, seed=3, high=8)
+    lubs = LocalUpperBoundSet(np.zeros(p), np.full(p, 9.0), update_method=method)
+    select = max if largest_first else min
+    for y in np.vstack([Y, Y[:5]]):
+        lubs.update(Image(y))
+        measures = [u.measure for u in lubs if not u.verified]
+        u = lubs.get_non_verified_upper_bound(largest_first=largest_first)
+        if u is None:
+            assert not measures
+            continue
+        assert u.measure == select(measures)
+        u.set_verified()
+        assert lubs.nr_nonverified_upper_bounds() == len(measures) - 1
+        assert np.array_equal(lubs.as_array(), [np.asarray(v) for v in lubs])
+    # every image below an upper bound is attached to it exactly once
+    images = {tuple(y) for y in Y} | {tuple(np.asarray(y)) for y in lubs.dummy_images}
+    for u in lubs:
+        attached = [tuple(np.asarray(y).tolist()) for y in u.images]
+        assert len(attached) == len(set(attached))
+        assert set(attached) == {y for y in images if all(a <= b for a, b in zip(y, np.asarray(u)))}
+
+
 def test_invalid_bounds_and_update_method():
     with pytest.raises(ValueError):
         LocalUpperBoundSet([0, 5], [10, 5])

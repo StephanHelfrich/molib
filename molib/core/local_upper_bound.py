@@ -28,7 +28,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 import numpy as np
 
 from .image import Image
-from .dominance import TOL, leq, leqq, strict_leq
+from .dominance import TOL
 
 __all__ = [
     "LocalUpperBound",
@@ -144,8 +144,11 @@ class LocalUpperBoundSet:
         self.images: Set[Image] = set()
         self.upper_bounds: List[LocalUpperBound] = []
 
-        # defining sets Z^j(u), maintained by the redundancy-avoidance update only
-        self._Zdef: Dict[LocalUpperBound, List[List[Image]]] = {}
+        # Data of upper_bounds[i] in row (or entry) i: the coordinates, the componentwise minimum of the
+        # images, and the defining sets Z^1(u), ..., Z^p(u) (used by the redundancy-avoidance update only).
+        self._coords = np.empty((0, self.dimension))
+        self._images_min = np.empty((0, self.dimension))
+        self._Zdef: List[List[List[Image]]] = []
 
         # dummy images (UB_i in component i, LB elsewhere)
         self.dummy_images: List[Image] = []
@@ -156,8 +159,7 @@ class LocalUpperBoundSet:
         self.images.update(self.dummy_images)
 
         u = LocalUpperBound.from_images(self.dummy_images)
-        self._Zdef[u] = [[self.dummy_images[i]] for i in range(self.dimension)]
-        self.upper_bounds.append(u)
+        self._append([u], [[[y] for y in self.dummy_images]])
 
     @classmethod
     def from_images(cls, images: Iterable, LB=None, UB=None, margin: float = 1.0,
@@ -193,22 +195,24 @@ class LocalUpperBoundSet:
         return self.images - set(self.dummy_images)
 
     def as_array(self) -> np.ndarray:
-        return np.array([np.asarray(u, dtype=float) for u in self.upper_bounds])
+        return self._coords.copy()
 
     def nr_nonverified_upper_bounds(self) -> int:
         return sum(1 for u in self.upper_bounds if not u.verified)
 
     def get_non_verified_upper_bound(self, largest_first: bool = False) -> Optional[LocalUpperBound]:
         """Non-verified upper bound with the smallest (or largest) measure, or None."""
-        non_verified = [u for u in self.upper_bounds if not u.verified]
-        if not non_verified:
+        verified = np.fromiter((u.verified for u in self.upper_bounds), dtype=bool, count=len(self))
+        if np.all(verified):
             return None
-        select = max if largest_first else min
-        return select(non_verified, key=lambda u: u.measure)
+        measures = np.max(np.abs(self._coords - self._images_min), axis=1)
+        if largest_first:
+            return self.upper_bounds[int(np.argmax(np.where(verified, -np.inf, measures)))]
+        return self.upper_bounds[int(np.argmin(np.where(verified, np.inf, measures)))]
 
     def in_search_region(self, y) -> bool:
         """True iff y lies in the search region, i.e., y < u for some local upper bound u."""
-        return any(strict_leq(y, u) for u in self.upper_bounds)
+        return bool(np.any(self._search_zones_containing(y)))
 
     def update(self, z) -> UpdateResult:
         """Insert image z. Returns (removed upper bounds, added upper bounds)."""
@@ -221,8 +225,16 @@ class LocalUpperBoundSet:
         return self._update_redundancy_elimination(z)
 
     # ---------------- helpers ----------------
-    def _search_zones_containing(self, z: Image) -> List[LocalUpperBound]:
-        return [u for u in self.upper_bounds if strict_leq(z, u)]
+    def _search_zones_containing(self, z) -> np.ndarray:
+        """Mask of the upper bounds u with z < u."""
+        return np.all(np.asarray(z, dtype=float) < self._coords - TOL, axis=1)
+
+    def _on_boundary(self, z: Image) -> np.ndarray:
+        """(len(self) x p) mask of the pairs (u, j) with z_j = u_j and z_-j < u_-j."""
+        z = np.asarray(z, dtype=float)
+        below = z < self._coords - TOL
+        others_below = below.sum(axis=1)[:, None] - below == self.dimension - 1
+        return (np.abs(z - self._coords) <= TOL) & others_below
 
     @staticmethod
     def _project(u: LocalUpperBound, z: Image, j: int) -> LocalUpperBound:
@@ -230,8 +242,30 @@ class LocalUpperBoundSet:
         coords = np.array(u, dtype=float)
         coords[j] = z[j]
         p = LocalUpperBound(coords)
-        p.images = [y for y in u.images if leqq(y, p)]
+        below = np.all(np.array(u.images, dtype=float) <= coords + TOL, axis=1)
+        p.images = [y for y, is_below in zip(u.images, below) if is_below]
         return p
+
+    @staticmethod
+    def _is_redundant(p: np.ndarray, Q: np.ndarray) -> bool:
+        """True iff p <= q and p != q for some row q of Q."""
+        return bool(np.any(np.all(p <= Q + TOL, axis=1) & np.any(p < Q - TOL, axis=1)))
+
+    def _projected_coords(self, A: np.ndarray, z: Image, j: int) -> np.ndarray:
+        """Coordinates of the projections (z_j, u_-j) of all upper bounds u with index in A."""
+        P = self._coords[A]
+        P[:, j] = z[j]
+        return P
+
+    def _append(self, upper_bounds: List[LocalUpperBound], Zdef: List[List[List[Image]]]) -> None:
+        """Append upper bounds (with images) and their defining sets."""
+        if not upper_bounds:
+            return
+        images_min = [np.min(np.array(u.images, dtype=float), axis=0) for u in upper_bounds]
+        self._coords = np.vstack([self._coords, np.array(upper_bounds, dtype=float)])
+        self._images_min = np.vstack([self._images_min, images_min])
+        self._Zdef = self._Zdef + Zdef
+        self.upper_bounds = self.upper_bounds + upper_bounds
 
     @staticmethod
     def _unique(candidates: Iterable[LocalUpperBound]) -> Set[LocalUpperBound]:
@@ -245,78 +279,88 @@ class LocalUpperBoundSet:
                 merged[p] = p
         return set(merged.values())
 
-    def _finalize(self, z: Image, A: List[LocalUpperBound], P: Set[LocalUpperBound]) -> UpdateResult:
+    def _finalize(self, z: Image, in_A: np.ndarray, P: Set[LocalUpperBound],
+                  Zdef: Optional[Dict[LocalUpperBound, List[List[Image]]]] = None) -> UpdateResult:
         """(U \\ A) ∪ P, register z, and attach z to every upper bound above it."""
-        A_set = set(A)
-        self.upper_bounds = [u for u in self.upper_bounds if u not in A_set] + list(P)
+        # an image can only be attached to an upper bound already if it was inserted before
+        is_new = z not in self.images
         self.images.add(z)
-        for u in self.upper_bounds:
-            if leqq(z, u) and z not in u.images:
+
+        removed = {self.upper_bounds[i] for i in np.flatnonzero(in_A)}
+        if removed:
+            kept = np.flatnonzero(~in_A)
+            self._coords = self._coords[kept]
+            self._images_min = self._images_min[kept]
+            self._Zdef = [self._Zdef[i] for i in kept]
+            self.upper_bounds = [self.upper_bounds[i] for i in kept]
+
+        coords = np.asarray(z, dtype=float)
+        above = np.flatnonzero(np.all(coords <= self._coords + TOL, axis=1))
+        self._images_min[above] = np.minimum(self._images_min[above], coords)
+        for u in [self.upper_bounds[i] for i in above] + list(P):       # z lies below its projections
+            if is_new or z not in u.images:
                 u.images.append(z)
-        return A_set, P
+
+        added = list(P)
+        self._append(added, [Zdef[u] if Zdef else [] for u in added])
+        return removed, P
 
     # ---------------- RE (redundancy elimination) ----------------
     def _update_redundancy_elimination(self, z: Image) -> UpdateResult:
-        A = self._search_zones_containing(z)
-        if not A:
-            return self._finalize(z, A, set())
-        A_set = set(A)
+        in_A = self._search_zones_containing(z)
+        if not np.any(in_A):
+            return self._finalize(z, in_A, set())
+        A = np.flatnonzero(in_A)
 
         # B = {u in U \ A : z <= u}; only these can dominate a projection of z
-        B = [u for u in self.upper_bounds if u not in A_set and leqq(z, u)]
-        P = [self._project(u, z, j) for u in A for j in range(self.dimension)]
-
-        PB = P + B
-        P_nonred = self._unique(p for p in P if not any(leq(p, q) for q in PB))
-        return self._finalize(z, A, P_nonred)
+        B = self._coords[~in_A & np.all(np.asarray(z, dtype=float) <= self._coords + TOL, axis=1)]
+        projections = [self._projected_coords(A, z, j) for j in range(self.dimension)]
+        PB = np.vstack(projections + [B])
+        P_nonred = self._unique(self._project(self.upper_bounds[i], z, j)
+                                for k, i in enumerate(A) for j in range(self.dimension)
+                                if not self._is_redundant(projections[j][k], PB))
+        return self._finalize(z, in_A, P_nonred)
 
     # ---------------- RE with advanced filtering (Algorithm 3) ----------------
     def _update_redundancy_elimination_advanced_filtering(self, z: Image) -> UpdateResult:
-        A = self._search_zones_containing(z)
-        if not A:
-            return self._finalize(z, A, set())
+        in_A = self._search_zones_containing(z)
+        if not np.any(in_A):
+            return self._finalize(z, in_A, set())
+        A = np.flatnonzero(in_A)
+        on_boundary = self._on_boundary(z)
 
         P_nonred: List[LocalUpperBound] = []
         for j in range(self.dimension):
             # B_j = {u in U : z_j = u_j and z_-j < u_-j}
-            Bj = [u for u in self.upper_bounds
-                  if abs(z[j] - u[j]) <= TOL and strict_leq(np.delete(z, j), np.delete(u, j))]
-            Pj = [self._project(u, z, j) for u in A]
-            PB = Pj + Bj
-            P_nonred.extend(p for p in Pj if not any(leq(p, q) for q in PB))
+            Pj = self._projected_coords(A, z, j)
+            PB = np.vstack([Pj, self._coords[on_boundary[:, j]]])
+            P_nonred.extend(self._project(self.upper_bounds[i], z, j)
+                            for k, i in enumerate(A) if not self._is_redundant(Pj[k], PB))
 
-        return self._finalize(z, A, self._unique(P_nonred))
+        return self._finalize(z, in_A, self._unique(P_nonred))
 
     # ---------------- RA (Algorithm 5, general case) ----------------
     def _update_redundancy_avoidance(self, z: Image) -> UpdateResult:
         p = self.dimension
 
         # update Z^j(u) if z lies on the boundary of the search zone of u in component j
-        for u in self.upper_bounds:
-            for j in range(p):
-                if abs(z[j] - u[j]) <= TOL and strict_leq(np.delete(z, j), np.delete(u, j)):
-                    self._Zdef[u][j].append(z)
+        for i, j in zip(*np.nonzero(self._on_boundary(z))):
+            self._Zdef[i][j].append(z)
 
-        A = self._search_zones_containing(z)
-        if not A:
-            return self._finalize(z, A, set())
-
+        in_A = self._search_zones_containing(z)
         P: Set[LocalUpperBound] = set()
-        for u in A:
-            for j in range(p):
-                zj_max = max(min(y[j] for y in self._Zdef[u][k]) for k in range(p) if k != j)
-                if z[j] > zj_max:
-                    uj = self._project(u, z, j)
-                    P.add(uj)
-                    self._Zdef[uj] = [
-                        [z] if k == j else [y for y in self._Zdef[u][k] if y[j] < z[j]]
-                        for k in range(p)
-                    ]
+        Zdef: Dict[LocalUpperBound, List[List[Image]]] = {}
+        for i in np.flatnonzero(in_A):
+            u, Zu = self.upper_bounds[i], self._Zdef[i]
+            # entry (k, j): minimum of y_j over y in Z^k(u); the entries with k = j are not used
+            minima = np.array([np.min(np.array(Zk, dtype=float), axis=0) for Zk in Zu])
+            np.fill_diagonal(minima, -np.inf)
+            for j in np.flatnonzero(np.asarray(z, dtype=float) > np.max(minima, axis=0)):
+                uj = self._project(u, z, j)
+                P.add(uj)
+                Zdef[uj] = [[z] if k == j else [y for y in Zu[k] if y[j] < z[j]] for k in range(p)]
 
-        for u in A:
-            del self._Zdef[u]
-
-        return self._finalize(z, A, P)
+        return self._finalize(z, in_A, P, Zdef)
 
 
 # ---------------------------------------------------------------------------
