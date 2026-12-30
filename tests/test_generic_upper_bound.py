@@ -6,7 +6,8 @@ from molib.algorithms.exact_methods import generic_upper_bound
 from molib.core import Problem, UnsupportedScalarizationError, implements, record_solves
 from molib.problems.image_set import ImageSetExact
 from molib.problems.milp import MILP
-from molib.scalarizations import EpsilonConstraint, Scalarization, WeightedSum, WeightedTchebycheff
+from molib.scalarizations import (EpsilonConstraint, HybridWeightedSum, ModifiedWeightedTchebycheff, PascolettiSerafini,
+                                  Scalarization, WeightedPNorm, WeightedSum, WeightedTchebycheff)
 
 from helpers import as_tuples, nondominated_set, random_images
 
@@ -88,6 +89,31 @@ def test_epsilon_constraint_with_milp(sense):
     assert len(result) > 5 and as_tuples(result) == as_tuples(generic_upper_bound(problem))
 
 
+SEARCH_ZONE_VARIANTS = pytest.mark.parametrize(
+    "scalarization", [HybridWeightedSum, ModifiedWeightedTchebycheff, PascolettiSerafini])
+
+
+@SEARCH_ZONE_VARIANTS
+@pytest.mark.parametrize("sense", ["min", "max"])
+@pytest.mark.parametrize("p", [2, 3, 4])
+@pytest.mark.parametrize("seed", range(3))
+def test_other_scalarizations(scalarization, sense, p, seed):
+    Y = random_images(60, p, seed, high=30)
+    result = generic_upper_bound(ImageSetExact(Y, type=sense), scalarization=scalarization)
+    assert as_tuples(result) == nondominated_set(Y, sense)
+
+
+@SEARCH_ZONE_VARIANTS
+@pytest.mark.parametrize("sense", ["min", "max"])
+def test_other_scalarizations_with_milp(scalarization, sense):
+    rng = np.random.default_rng(1)
+    A = np.kron(np.eye(4), np.ones(3))
+    C = rng.integers(1, 20, size=(3, 12))
+    problem = MILP(C, LinearConstraint(A, 1, 1), Bounds(0, 1), integrality=1, type=sense)
+    X = np.array([np.eye(3)[list(c)].ravel() for c in np.ndindex(3, 3, 3, 3)])
+    assert as_tuples(generic_upper_bound(problem, scalarization=scalarization)) == nondominated_set(X @ C.T, sense)
+
+
 class EnumeratedProblem(Problem):
     def __init__(self, Y, type="min"):
         super().__init__(type, Y.shape[1])
@@ -145,5 +171,7 @@ def test_unsuitable_scalarization_and_options(images_3d):
     problem = ImageSetExact(images_3d)
     with pytest.raises(NotImplementedError, match="WeightedSum cannot be used"):
         generic_upper_bound(problem, scalarization=WeightedSum)
+    with pytest.raises(NotImplementedError, match="WeightedPNorm cannot be used"):
+        generic_upper_bound(problem, scalarization=WeightedPNorm)
     with pytest.raises(ValueError, match="delta"):
         generic_upper_bound(problem, scalarization=EpsilonConstraint, scalarization_options={"delta": 0})

@@ -14,7 +14,9 @@ from molib.core.quality_indicators import get_epsilon_convex_indicator, get_epsi
 from molib.problems import knapsack as kp
 from molib.problems.image_set import ImageSetExact
 from molib.problems.milp import MILP
-from molib.scalarizations import EpsilonConstraint, Gap, WeightedSum, WeightedTchebycheff
+from molib.scalarizations import (ElasticConstraint, EpsilonConstraint, Gap, HybridWeightedSum,
+                                   ModifiedWeightedTchebycheff, PascolettiSerafini, WeightedPNorm, WeightedSum,
+                                   WeightedTchebycheff)
 
 from helpers import as_tuples, nondominated_set
 
@@ -53,7 +55,15 @@ def test_solvers_match_enumeration(sense, p):
     unreachable = 0.5 * ideal if sense == "min" else 2 * ideal
     scalarizations = [WeightedSum(np.arange(1, p + 1)), WeightedSum(np.eye(p)[0]),
                       WeightedTchebycheff(np.arange(1, p + 1), ideal), WeightedTchebycheff(np.ones(p), ideal, 1e-6),
-                      EpsilonConstraint(0, middle), EpsilonConstraint(1, unreachable), Gap(middle), Gap(unreachable)]
+                      EpsilonConstraint(0, middle), EpsilonConstraint(1, unreachable), Gap(middle), Gap(unreachable),
+                      ModifiedWeightedTchebycheff(np.arange(1, p + 1), ideal, 0.01),
+                      *(WeightedPNorm(np.arange(1, p + 1), ideal, q) for q in (1, 1.5, 2, 10, 100, np.inf)),
+                      WeightedPNorm(np.eye(p)[0], ideal, 2),
+                      PascolettiSerafini(middle, np.arange(1, p + 1)), PascolettiSerafini(middle, np.eye(p)[0]),
+                      PascolettiSerafini(unreachable, np.eye(p)[0]),
+                      HybridWeightedSum(np.arange(1, p + 1), middle), HybridWeightedSum(np.eye(p)[0], middle),
+                      HybridWeightedSum(np.ones(p), unreachable),
+                      *(ElasticConstraint(0, middle, mu) for mu in (0, 0.5, 100)), ElasticConstraint(1, unreachable, 2)]
     for s in scalarizations:
         result, expected = solve(problem, s), solve(reference, s)
         assert result.found == expected.found, s
@@ -111,9 +121,29 @@ def test_continuous_and_mixed_integer_program():
     assert np.allclose(result, [[0, 1.5], [1, 0]])
 
 
+def test_optimal_solution_without_presolve():
+    # with presolve, HiGHS (SciPy 1.18.1) returns the image (105, 178, 178) with the value 53 as optimal
+    C = [[7, 81, 30, 94, 44, 77, 7, 91], [43, 85, 93, 51, 63, 93, 84, 51], [61, 66, 76, 92, 82, 99, 70, 47]]
+    A = [[19, 2, 1, 5, 6, 16, 12, 14]]
+    problem = MILP(C, LinearConstraint(A, 37, np.inf), Bounds(0, 1), integrality=1)
+    result = solve(problem, WeightedTchebycheff([0.48443703, 1, 0.80801515], [38, 125, 158]))
+    assert np.array_equal(result.image, [142, 157, 190])
+
+
+def test_weighted_p_norm_with_continuous_variables():
+    # projection of the origin onto x_1 + x_2 >= 1 with respect to the weighted Euclidean norm
+    problem = MILP(np.eye(2), LinearConstraint([[1, 1]], 1, np.inf))
+    result = solve(problem, WeightedPNorm([1, 2], [0, 0], 2))
+    assert np.isclose(result.value, np.sqrt(0.8), rtol=1e-6)
+    assert np.allclose(result.image, [0.8, 0.2], atol=1e-3)
+    with pytest.raises(ValueError, match="reference point"):
+        solve(problem, WeightedPNorm([1, 1], [2, 2], 2))
+
+
 def test_infeasible_unbounded_and_invalid():
     infeasible = MILP(np.eye(2), LinearConstraint([[1, 1]], 3, np.inf), Bounds(0, 1), integrality=1)
-    assert not solve(infeasible, WeightedSum([1, 1])).found
+    for s in (WeightedSum([1, 1]), WeightedPNorm([1, 1], [0, 0], 2), ElasticConstraint(0, [1, 1], 1)):
+        assert not solve(infeasible, s).found
     with pytest.raises(ValueError, match="infeasible"):
         infeasible.get_bounds()
     unbounded = MILP(np.eye(2), type="max")

@@ -15,7 +15,9 @@ from scipy.sparse import csr_matrix, hstack, vstack
 from molib.core.image import Image
 from molib.core.problem import Problem
 from molib.core.solve import implements
-from molib.scalarizations import EpsilonConstraint, Gap, WeightedSum, WeightedTchebycheff
+from molib.scalarizations import (ElasticConstraint, EpsilonConstraint, Gap, HybridWeightedSum,
+                                   ModifiedWeightedTchebycheff, PascolettiSerafini, WeightedPNorm, WeightedSum,
+                                   WeightedTchebycheff)
 
 __all__ = ["MILP"]
 
@@ -123,9 +125,9 @@ class MILP(Problem):
             integrality=np.append(self._integrality, np.zeros(extra, dtype=int)),
             bounds=Bounds(np.append(self._l, np.full(extra, -np.inf)), np.append(self._u, np.full(extra, np.inf))),
             constraints=LinearConstraint(A, b_l, b_u) if A.shape[0] > 0 else None)
-        result = milp(c, options={"mip_rel_gap": 0.0}, **arguments)
-        if result.status == 4:      # presolve may not distinguish infeasible and unbounded programs
-            result = milp(c, options={"mip_rel_gap": 0.0, "presolve": False}, **arguments)
+        # The presolve of HiGHS (SciPy 1.18.1) reports suboptimal solutions as optimal for some programs with a
+        # continuous variable t, see test_optimal_solution_without_presolve. Hence, it is disabled.
+        result = milp(c, options={"mip_rel_gap": 0.0, "presolve": False}, **arguments)
         if result.status == 2:
             return None
         if result.status == 3:
@@ -188,6 +190,67 @@ class MILP(Problem):
         x = self._optimize(np.append(np.zeros(n), 1.0),
                            rows=np.r_[np.c_[D, -np.ones(p)], np.c_[D, np.zeros(p)]],
                            upper=np.append(np.zeros(p), np.full(p, self._sign())))
+        return self._nondominated_image(x)
+
+    @implements(ModifiedWeightedTchebycheff)
+    def _solve_modified_weighted_tchebycheff(self, s: ModifiedWeightedTchebycheff):
+        # min t  s.t.  t >= w_i (d_i + rho * sum_j d_j)  with d = C x - r (min) or d = r - C x (max)
+        weights = s.weights / max(s.weights.max(), 1e-300)
+        M = weights[:, None] * (np.eye(self.nr_obj) + s.augmentation)
+        x = self._optimize(np.append(np.zeros(self.C.shape[1]), 1.0),
+                           rows=np.c_[self._sign() * M @ self.C, -np.ones(self.nr_obj)],
+                           upper=self._sign() * M @ s.reference_point)
+        return self._nondominated_image(x)
+
+    @implements(WeightedPNorm)
+    def _solve_weighted_p_norm(self, s: WeightedPNorm):
+        """Cutting plane method (outer approximation of the norm).
+
+        For v = w * d >= 0 with d = C x - r (min) or d = r - C x (max), every point v' yields the valid
+        inequality ||v||_p >= g(v')^T v with the gradient g(v') = (v' / ||v'||_p)^(p-1), which is tight at v'.
+        The method stops if the largest right-hand side at the current solution equals its norm up to the
+        relative tolerance 1e-7. No image is visited twice, so it is finite for integer programs. For p = 1
+        and p = np.inf, the initial inequalities already describe the norm.
+        """
+        p, n = self.nr_obj, self.C.shape[1]
+        s = WeightedPNorm(s.weights / max(s.weights.max(), 1e-300), s.reference_point, s.p)
+        D = self._sign() * s.weights[:, None] * self.C
+        r = self._sign() * s.weights * s.reference_point
+        G = np.vstack([np.eye(p), np.full(p, p ** (1.0 / s.p - 1.0))])
+        while True:
+            x = self._optimize(np.append(np.zeros(n), 1.0), rows=np.c_[G @ D, -np.ones(len(G))], upper=G @ r)
+            if x is None:
+                return None
+            v = s.weighted_deviations(self.C @ x, self.type)[0]
+            norm = s.value(self.C @ x, self.type)[0]
+            if norm <= (1 + 1e-7) * np.max(G @ v):
+                return self._nondominated_image(x)
+            G = np.vstack([G, (v / norm) ** (s.p - 1.0)])
+
+    @implements(PascolettiSerafini)
+    def _solve_pascoletti_serafini(self, s: PascolettiSerafini):
+        # min t  s.t.  C x - t r <= a  (min)  or  -C x - t r <= -a  (max)
+        r = s.search_direction / s.search_direction.max()
+        x = self._optimize(np.append(np.zeros(self.C.shape[1]), 1.0),
+                           rows=np.c_[self._sign() * self.C, -r], upper=self._sign() * s.reference_point)
+        return self._nondominated_image(x)
+
+    @implements(HybridWeightedSum)
+    def _solve_hybrid_weighted_sum(self, s: HybridWeightedSum):
+        weights = s.weights / max(s.weights.max(), 1e-300)
+        D = self._sign() * self.C
+        x = self._optimize(weights @ D, rows=D, upper=self._sign() * s.bounds)
+        return self._nondominated_image(x)
+
+    @implements(ElasticConstraint)
+    def _solve_elastic_constraint(self, s: ElasticConstraint):
+        # min f_k + sum_j mu_j t_j  s.t.  f_j - t_j <= b_j, t_j >= 0  (min), with -f and -b for max
+        others = np.arange(self.nr_obj) != s.objective
+        D = self._sign() * self.C
+        m, n = self.nr_obj - 1, self.C.shape[1]
+        x = self._optimize(np.append(D[s.objective], s.penalties[others]),
+                           rows=np.r_[np.c_[D[others], -np.eye(m)], np.c_[np.zeros((m, n)), -np.eye(m)]],
+                           upper=np.append(self._sign() * s.bounds[others], np.zeros(m)))
         return self._nondominated_image(x)
 
 

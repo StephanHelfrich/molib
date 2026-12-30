@@ -56,6 +56,9 @@ Search zones are open sets, so the epsilon-constraint scalarization requires tha
 better than its bound by at least `delta`. Images whose entries differ by less than `delta` can be
 missed; for integer images, every value between 0 and 1 is suitable.
 
+`HybridWeightedSum` (options `weights` and `delta`), `ModifiedWeightedTchebycheff` (option `augmentation`) and
+`PascolettiSerafini` can be selected in the same way.
+
 Other variants can be used without changing the algorithm: a scalarization has to implement the class
 method {meth}`~molib.scalarizations.Scalarization.for_search_zone`, which returns the scalarization for a
 given local upper bound, and the problem has to register a solver for it. A variant with a different

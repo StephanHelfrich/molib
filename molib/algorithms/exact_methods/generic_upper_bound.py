@@ -76,6 +76,11 @@ def generic_upper_bound(
     - ``EpsilonConstraint``: min f_k(x) s.t. f_j(x) <= u_j - delta for j != k. Options ``objective``
       (index k, default 0) and ``delta`` (default 1e-4). Images whose entries differ by less than
       delta can be missed.
+    - ``HybridWeightedSum``: min sum_i w_i f_i(x) s.t. f_i(x) <= u_i - delta for all i. Options ``weights``
+      (default 1) and ``delta`` (default 1e-4), with the same restriction.
+    - ``ModifiedWeightedTchebycheff`` with the same weights as ``WeightedTchebycheff``. Option
+      ``augmentation`` (default 1e-6).
+    - ``PascolettiSerafini`` with the point r and the direction u - r.
 
     Every other type of scalarization that implements ``for_search_zone`` can be used as well.
 

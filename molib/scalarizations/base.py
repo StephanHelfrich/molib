@@ -100,3 +100,10 @@ def _as_vector(values, name: str) -> np.ndarray:
 def _check_length(v: np.ndarray, nr_obj: int, name: str) -> None:
     if len(v) != nr_obj:
         raise ValueError(f"{name} has length {len(v)}, but the problem has {nr_obj} objectives")
+
+
+def _deviations(Y, reference_point: np.ndarray, sense: str) -> np.ndarray:
+    """Y - r for minimization and r - Y for maximization (row-wise)."""
+    _check_sense(sense)
+    Y = np.atleast_2d(np.asarray(Y, dtype=float))
+    return Y - reference_point if sense == "min" else reference_point - Y

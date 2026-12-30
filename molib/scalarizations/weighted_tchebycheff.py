@@ -1,7 +1,7 @@
 """(Augmented) weighted Tchebycheff scalarization."""
 import numpy as np
 
-from .base import Scalarization, _as_vector, _check_length, _check_sense
+from .base import Scalarization, _as_vector, _check_length, _check_sense, _deviations
 
 __all__ = ["WeightedTchebycheff"]
 
@@ -56,9 +56,7 @@ class WeightedTchebycheff(Scalarization):
 
     def deviations(self, Y, sense: str) -> np.ndarray:
         """f(x) - r for minimization and r - f(x) for maximization (row-wise)."""
-        _check_sense(sense)
-        Y = np.atleast_2d(np.asarray(Y, dtype=float))
-        return Y - self.reference_point if sense == "min" else self.reference_point - Y
+        return _deviations(Y, self.reference_point, sense)
 
     def value(self, Y, sense: str) -> np.ndarray:
         D = self.deviations(Y, sense)

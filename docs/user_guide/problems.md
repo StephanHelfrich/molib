@@ -16,11 +16,11 @@ additional attribute `solutions`.
 
 | Class | Sense | Solvers | Guarantee of the weighted sum |
 |---|---|---|---|
-| {class}`~molib.problems.image_set.ImageSetExact` | min or max | weighted sum, weighted Tchebycheff, epsilon-constraint, gap (enumeration) | exact |
+| {class}`~molib.problems.image_set.ImageSetExact` | min or max | all scalarizations of molib (enumeration) | exact |
 | {class}`~molib.problems.image_set.ImageSet` | min or max | as above, but a random image within the factor `solution_quality_weighted_sum` for the weighted sum | multiplicative (default 2) |
 | {class}`~molib.problems.knapsack.KnapsackExact` | max | weighted sum (dynamic programming) | exact |
 | {class}`~molib.problems.knapsack.KnapsackGreedy` | max | weighted sum (greedy) | multiplicative(2) |
-| {class}`~molib.problems.milp.MILP` | min or max | weighted sum, weighted Tchebycheff, epsilon-constraint, gap (HiGHS) | exact |
+| {class}`~molib.problems.milp.MILP` | min or max | all scalarizations of molib (HiGHS) | exact |
 | `TravelingSalesman*` | min | weighted sum (double tree, Christofides, ...) | depends on the class |
 
 The image set problems are mainly intended for experiments and tests: they solve every
@@ -51,6 +51,9 @@ problem = MILP([[3, 1], [1, 4]], LinearConstraint([[1, 1]], -np.inf, 4), Bounds(
                integrality=1, type="max")
 images = generic_upper_bound(problem)
 ```
+
+The weighted p-norm with $1 < p < \infty$ is not linear. It is solved exactly up to a relative tolerance of
+$10^{-7}$ with a cutting plane method, so one call of `solve` can require several mixed-integer programs.
 
 If `LB` and `UB` are not given, they are computed when they are needed. The approximation algorithms
 and the outer approximation methods require positive images. With continuous variables, the
