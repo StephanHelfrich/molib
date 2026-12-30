@@ -2,9 +2,9 @@
 
 | Function | Module | Scalarization | Result |
 |---|---|---|---|
-| {func}`~molib.algorithms.exact_methods.dichotomic_search.dichotomic_search` | exact methods | weighted sum (exact) | all extreme supported nondominated images (two objectives) |
-| {func}`~molib.algorithms.exact_methods.outer_approximation.dual_outer_approximation` | exact methods | weighted sum (exact) | all extreme supported nondominated images |
-| {func}`~molib.algorithms.exact_methods.generic_upper_bound.generic_upper_bound` | exact methods | weighted Tchebycheff, epsilon-constraint, or another one (exact) | all nondominated images; a representation with `approximation_thresholds` |
+| {func}`~molib.algorithms.exact_methods.dichotomic_search.dichotomic_search` | exact methods | weighted sum | all extreme supported nondominated images (two objectives); a convex approximation set with `target` |
+| {func}`~molib.algorithms.exact_methods.outer_approximation.dual_outer_approximation` | exact methods | weighted sum | all extreme supported nondominated images; a convex approximation set with `target` |
+| {func}`~molib.algorithms.exact_methods.generic_upper_bound.generic_upper_bound` | exact methods | weighted Tchebycheff, epsilon-constraint, or another one | all nondominated images; an approximation set with `target` |
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.approximate_dichotomy` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set (two objectives) |
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.diakonikolas_yannakakis` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
 | {func}`~molib.algorithms.approximations.approximate_convex_pareto_set.grid_approximation` | approximations | weighted sum ($\alpha$-approximate) | $(1+\varepsilon)\alpha$-convex approximation set |
@@ -14,13 +14,47 @@
 All methods solve their scalarizations with {func}`~molib.core.solve.solve` and check first whether
 the problem provides a suitable solver. If the problem provides no solver for the scalarization,
 {class}`~molib.core.solve.UnsupportedScalarizationError` is raised. The approximation algorithms take the
-factor $\alpha$ from the guarantee of the solver and raise
+factor $\alpha$ from the guarantee of the solver, skip scalarizations if better bounds are available, and raise
 {class}`~molib.core.solve.GuaranteeNotSatisfiedError` if it is neither exact nor multiplicative.
 
-## Exact methods
+## Error of the returned set
 
-The exact methods issue an {class}`~molib.core.solve.InexactSolverWarning` if the solver of the
-problem is not exact, and then continue with the images that this solver returns.
+All algorithms return a set of images that knows its error:
+
+```python
+from molib.algorithms.exact_methods import dichotomic_search
+from molib.core import Guarantee
+
+images = dichotomic_search(problem, target=Guarantee.additive(5))
+images.additive_error()             # at most 5 for an exact solver
+images.multiplicative_factor()      # follows from the same bounds
+```
+
+Both methods return upper bounds on the smallest error for which the set is an approximation set. They use the bounds on
+the optimal values of all scalarizations that were solved (see {doc}`solving`), so solvers with a guarantee, a MIP gap,
+or a time limit are covered as well.
+
+- Algorithms for the weighted sum return a {class}`~molib.core.approximation_set.ConvexApproximationSet`: for every
+  image $y$, some convex combination $z$ of images of the set satisfies $z \le y + \delta$ or $z \le \alpha y$
+  (minimization). The optimal value of the weighted sum is concave in the weight, so the known
+  lower bounds can be interpolated. The error is the largest distance between the value of the best image found
+  and this interpolation.
+- `generic_upper_bound` and `papadimitriou_yannakakis` return a
+  {class}`~molib.core.approximation_set.ParetoApproximationSet`, where $z$ is an image of the set. Here, the
+  bounds prove that certain boxes contain no image.
+
+The errors are computed when they are requested, which requires small linear programs for convex approximation
+sets. Set operations such as `a | b` return plain sets.
+
+The exact methods have an argument `target`. They stop as soon as the bounds prove the required quality and therefore solve
+fewer scalarizations. The default is exact. For the weighted sum algorithms, the error of the returned set is at most the
+larger one of the target and the error of the solver. With an inexact solver, `generic_upper_bound` can miss the target, but
+it reports the error. The factors require positive images.
+
+With an exact solver, `generic_upper_bound` can report a small positive error, although the set is complete. The reason
+is that the augmentation or `delta` of the scalarization excludes images only up to a small distance.
+
+## Exact methods
 
 The **dichotomic search** of Aneja and Nair (1979) and the **dual outer approximation** of
 Ehrgott, Löhne and Shao (2012) and Bökler and Mutzel (2015) assume that the weighted sum solver
@@ -29,7 +63,7 @@ tie-breaking. Otherwise, the images found for such weights may be weakly nondomi
 
 The **generic upper bound method** of Klamroth, Lacour and Vanderpooten (2015) explores the
 search zones of local upper bounds with a scalarization that can be chosen, see below. It
-supports minimization and maximization, approximation thresholds, initial images (e.g. from a
+supports minimization and maximization, a target error, approximation thresholds, initial images (e.g. from a
 weighted sum sweep), and a time limit. With `return_upper_bound_set=True`, it also returns the
 final {class}`~molib.core.local_upper_bound.LocalUpperBoundSet`, whose non-verified local upper
 bounds describe the region that has not been explored.

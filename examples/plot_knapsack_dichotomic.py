@@ -6,16 +6,14 @@ The dichotomic search computes all extreme supported nondominated images of a bi
 knapsack problem with the exact dynamic programming solver of
 :class:`~molib.problems.knapsack.KnapsackExact`. The same search with the greedy solver of
 :class:`~molib.problems.knapsack.KnapsackGreedy`, whose weighted sum guarantee is
-multiplicative(2), returns other images; the convex epsilon indicator measures how well they
-approximate the exact ones.
+multiplicative(2), returns other images. The upper bounds of the greedy solver show how good these images are,
+and the convex epsilon indicator compares them with the exact ones.
 """
-import warnings
-
 import matplotlib.pyplot as plt
 import numpy as np
 
 from molib.algorithms.exact_methods import dichotomic_search
-from molib.core import InexactSolverWarning, available_solvers, record_solves
+from molib.core import Guarantee, available_solvers, record_solves
 from molib.core.quality_indicators import get_epsilon_convex_indicator
 from molib.problems import knapsack as kp
 
@@ -27,19 +25,23 @@ for problem in (exact, greedy):
     print(type(problem).__name__, [(i.scalarization.__name__, str(i.guarantee)) for i in available_solvers(problem)])
 
 # %%
-# Run the dichotomic search with both solvers and record the scalarizations. The greedy solver is not
-# exact, which the dichotomic search reports with an ``InexactSolverWarning``. Here, it is used on
-# purpose, so the warning is suppressed.
+# Run the dichotomic search with both solvers and record the scalarizations. With a target, the search stops
+# as soon as the bounds prove the required factor.
 with record_solves() as log_exact:
     Y_exact = dichotomic_search(exact)
-with record_solves() as log_greedy, warnings.catch_warnings():
-    warnings.simplefilter("ignore", InexactSolverWarning)
+with record_solves() as log_target:
+    Y_target = dichotomic_search(exact, target=Guarantee.multiplicative(1.01))
+with record_solves() as log_greedy:
     Y_greedy = dichotomic_search(greedy)
 print(f"exact:  {len(Y_exact)} images, {log_exact.nr_calls} weighted sums")
+print(f"target: {len(Y_target)} images, {log_target.nr_calls} weighted sums, "
+      f"factor at most {Y_target.multiplicative_factor():.4f}")
 print(f"greedy: {len(Y_greedy)} images, {log_greedy.nr_calls} weighted sums")
 
 # %%
-# Approximation quality of the greedy images with respect to the extreme supported images.
+# Approximation quality of the greedy images: the factor proven by the bounds of the greedy solver, and the
+# actual factor with respect to the extreme supported images.
+print(f"factor proven by the bounds: {Y_greedy.multiplicative_factor():.4f}")
 alpha = get_epsilon_convex_indicator(Y_greedy, Y_exact, "max", method="exact")
 print(f"convex epsilon indicator of the greedy images: {alpha:.4f}")
 

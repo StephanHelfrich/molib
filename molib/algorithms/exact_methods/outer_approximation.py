@@ -22,14 +22,12 @@ M. Ehrgott, A. Löhne, and L. Shao. "A dual variant of Benson's outer approximat
 Journal of Global Optimization, 52(4):757-778, 2012.
 """
 import numpy as np
-from scipy.spatial import ConvexHull
-from typing import Set
 
-from molib.core.image import Image
+from molib.core.approximation_set import ConvexApproximationSet, meets_target
+from molib.core.guarantees import EXACT, Guarantee
 from molib.core.problem import Problem
-from molib.core.solve import solve, check_exact_solver
+from molib.core.solve import check_solver, solve, warn_missing_bounds
 from molib.scalarizations import WeightedSum
-from molib.core.linear_programming import max_last_coordinate_in_hull
 from molib.algorithms._weight_set_polyhedron import image_halfspace, initial_outer_approximation
 from molib.core._kd_tree import add_point, get_nearest, make_kd_tree
 
@@ -46,57 +44,40 @@ def _already_checked(vertex, checked_weights, tol: float) -> bool:
     return distance <= tol
 
 
-def dual_outer_approximation(problem:Problem) -> Set[Image]:
-    r"""Dual variant of Benson's Outer Approximation Algorithm
+def _outer_approximation(problem: Problem, target: Guarantee, check_before_solving: bool) -> ConvexApproximationSet:
+    """Dual variant of Benson's algorithm with bounds on the optimal values.
 
-    Obtain an optimal solution set by the dual variant of Benson's Outer Approximation Algorithm presented in Bökler et al. [1]_. 
-    
-    It is assumed that the image set of the multiobjective optimization problem is contained in the positive orthant. If the weighted sum
-    solver returns a solution that is optimal for the lexicographic variant lexmin (w^T f(x), f_1(x), ..., f_p(x)),
-    the algorithm returns extreme supported nondominated images only.
-
-    Parameters
-    ----------
-    problem : Problem
-        Multiobjective optimization problem with an exact solver for ``WeightedSum``; otherwise, an InexactSolverWarning is issued and the result need not be optimal.
-
-
-    Returns
-    -------
-    set
-        Set of images (with solutions) that constitutes an optimal image set for the weighted sum scalarization. In particular, this set contains all extreme supported nondominated images.
-
-
-    References
-    ----------
-    .. [1] F. Bökler and P. Mutzel. "Output-sensitive algorithms for enumerating the extreme nondominated points of multiobjective combinatorial optimization problems." In: Algorithms - ESA 2015, pp 288-299, 2015.
+    The outer approximation is the set of all (w, v) for which v is at most the value of the best image found
+    (at least for maximization). A vertex (w, v) needs no further investigation if v is close enough to a
+    bound on the optimal value for w: the bound of the solver for w, or, with ``check_before_solving``, the
+    inner approximation given by all bounds known so far.
     """
-    check_exact_solver(problem, WeightedSum, "dual_outer_approximation")
-
-    # compute important constants
-
     p = problem.nr_obj
+    sense = problem.type
 
-    supported_images = set()
-
-    y = solve(problem, WeightedSum([1 for _ in range(p)])).image
-    supported_images.add(y)
+    first = solve(problem, WeightedSum([1 for _ in range(p)]))
+    if not first.found:
+        result = ConvexApproximationSet(sense=sense)
+        result.add_bound(first)
+        return result
 
     # initialize outer approximation with initial solution
-    oa, v_max = initial_outer_approximation(problem, y)
+    oa, v_max = initial_outer_approximation(problem, first)
 
-    # main loop
-    vertices = oa.intersections.tolist()
+    # all images are positive (minimization) and at most v_max (maximization)
+    result = ConvexApproximationSet(sense=sense, corner_bounds=np.full(p, 0.0 if sense == "min" else v_max))
+    result.record(first)
 
     # initialize list of investigated weights as k-d tree with dimension number_criteria - 1
     L = make_kd_tree([[1/p for i in range(0, p -1)]],p-1)
 
+    vertices = oa.intersections.tolist()
     while len(vertices) > 0:
-        next_vertex = vertices.pop() 
-        if next_vertex[-1] <= TOL and problem.type == "min":
+        next_vertex = vertices.pop()
+        if next_vertex[-1] <= TOL and sense == "min":
             # skip vertex on the lower boundary
             continue
-        if next_vertex[-1] >= v_max - TOL and problem.type == "max":
+        if next_vertex[-1] >= v_max - TOL and sense == "max":
             # skip vertex on the upper boundary
             continue
 
@@ -110,31 +91,41 @@ def dual_outer_approximation(problem:Problem) -> Set[Image]:
         if _already_checked(next_vertex, L, p * TOL):
             continue
 
-        # solve weighted sum
         # last weight; clip to zero to avoid negative weights due to rounding
         last_entry = 1 - sum(i for i in next_vertex[:-1])
         if last_entry < TOL:
             last_entry = 0
-        obj_values = solve(problem, WeightedSum(next_vertex[:-1] + [last_entry])).image
-        supported_images.add(obj_values)
+        weights = next_vertex[:-1] + [last_entry]
+
+        if check_before_solving and meets_target(target, next_vertex[-1], result.bound_at(np.array(weights) / sum(weights)),
+                                                 sense, TOL):
+            # inner and outer approximation are close enough at this vertex
+            continue
+
+        # solve weighted sum
+        solved = solve(problem, WeightedSum(weights))
+        bound = result.record(solved)
         add_point(L,next_vertex[:-1],p-1)
 
-        if abs( sum( obj_values[i]*next_vertex[i] for i in range(len(obj_values)-1)) + (1 - sum(j for j in next_vertex[:-1])) * obj_values[-1] - next_vertex[-1]) < TOL:
+        if not solved.found or meets_target(target, next_vertex[-1], bound, sense, TOL):
             continue
-        
+        improvement = next_vertex[-1] - float(np.dot(solved.image, weights))
+        if (improvement if sense == "min" else -improvement) < TOL:
+            continue
+
         # add halfspace to outer approximation
-        oa.add_halfspaces(np.array([image_halfspace(problem, obj_values)]))
+        oa.add_halfspaces(np.array([image_halfspace(problem, solved.image)]))
         vertices = oa.intersections.tolist()
 
     oa.close()
-    return supported_images
+    return result
 
 
-def dual_outer_approximation_double_description(problem:Problem) -> Set[Image]:
-    r"""Double description variant of the dual variant of Benson's Outer Approximation Algorithm
+def dual_outer_approximation(problem: Problem, target: Guarantee = EXACT) -> ConvexApproximationSet:
+    r"""Dual variant of Benson's Outer Approximation Algorithm
 
-    Obtain an optimal solution set by the dual variant of Benson's Outer Approximation Algorithm presented in Bökler et al. [1]_. 
-    
+    Obtain an optimal solution set by the dual variant of Benson's Outer Approximation Algorithm presented in Bökler et al. [1]_.
+
     It is assumed that the image set of the multiobjective optimization problem is contained in the positive orthant. If the weighted sum
     solver returns a solution that is optimal for the lexicographic variant lexmin (w^T f(x), f_1(x), ..., f_p(x)),
     the algorithm returns extreme supported nondominated images only.
@@ -142,118 +133,69 @@ def dual_outer_approximation_double_description(problem:Problem) -> Set[Image]:
     Parameters
     ----------
     problem : Problem
-        Multiobjective optimization problem with an exact solver for ``WeightedSum``; otherwise, an InexactSolverWarning is issued and the result need not be optimal.
+        Multiobjective optimization problem with a solver for ``WeightedSum``.
+    target : Guarantee, optional
+        Quality of the returned set at which the search stops, e.g. ``Guarantee.additive(5)`` or
+        ``Guarantee.multiplicative(1.05)``. The additive error refers to every objective. Default: exact.
+        The error of the returned set is at most the larger one of the target and the error of the solver.
 
 
     Returns
     -------
-    set
-        Set of images (with solutions) that constitutes an optimal image set for the weighted sum scalarization. In particular, this set contains all extreme supported nondominated images.
+    ConvexApproximationSet
+        Set of images (with solutions). For an exact solver and the default target, it is an optimal image set for the
+        weighted sum scalarization. In particular, it contains all extreme supported nondominated images. In general, it is
+        a convex approximation set; its methods ``additive_error()`` and ``multiplicative_factor()`` return its
+        quality. An InexactSolverWarning is issued if the solver yields no bounds. The set is empty if no image was found.
 
 
     References
     ----------
     .. [1] F. Bökler and P. Mutzel. "Output-sensitive algorithms for enumerating the extreme nondominated points of multiobjective combinatorial optimization problems." In: Algorithms - ESA 2015, pp 288-299, 2015.
     """
-    check_exact_solver(problem, WeightedSum, "dual_outer_approximation_double_description")
-
-    def last_coordinate_in_hull(points, point):
-        # points: np.array of dimension (nr_point, nr_criteria)
-        # point: np.array of dimension [nr_criteria,]
-        # output: maximum (minimum for maximization problems) of the last coordinate over
-        # conv(points) with the remaining coordinates fixed to point[:-1], or None if there is no
-        # such point (linear program, scipy/HiGHS)
-        prefix = np.asarray(point, dtype=float)[:-1]
-        if problem.type == "min":
-            return max_last_coordinate_in_hull(points, prefix)
-        value = max_last_coordinate_in_hull(np.c_[points[:, :-1], -points[:, -1]], prefix)
-        return None if value is None else -value
-
-    # compute important constants
-
-    p = problem.nr_obj
-
-    supported_images = set()
-
-    y = solve(problem, WeightedSum([1 for _ in range(p)])).image
-    supported_images.add(y)
-
-    # initialize outer approximation with initial solution
-    outer_approximation, v_max = initial_outer_approximation(problem, y)
-
-    # initialize inner approximation with initial solution (scipy.spatial.ConvexHull reduces the number of
-    # points of the linear programs)
-
-    if problem.type == "min":
-        # add extreme points of weight set
-        I = [ [0 for _ in range(p)] ]
-        for i in range(p -1):
-            I.append( [0 for _ in range(i)] + [1] + [0 for _ in range(i+1, p-1)] + [0] )
-        
-    elif problem.type == "max":
-        I = [ [0 for _ in range(p - 1)] + [v_max] ]
-        for i in range(p -1):
-            I.append( [0 for _ in range(i)] + [1] + [0 for _ in range(i+1, p-1)] + [v_max] )
-
-    # add point implied by found image y
-    I.append([  1/p for _ in range(p -1) ] +  [sum(i for i in y)/( p)] )
-    
-    inner_approximation = ConvexHull(I, incremental=True)
+    check_solver(problem, WeightedSum)
+    result = _outer_approximation(problem, target, check_before_solving=False)
+    warn_missing_bounds(result, problem, WeightedSum, "dual_outer_approximation")
+    return result
 
 
-    # main loop
-    # get extreme points of outer_approximation as list
-    vertices = outer_approximation.intersections.tolist()
+def dual_outer_approximation_double_description(problem: Problem, target: Guarantee = EXACT) -> ConvexApproximationSet:
+    r"""Double description variant of the dual variant of Benson's Outer Approximation Algorithm
 
-    # initialize list of investigated weights as k-d tree with dimension number_criteria - 1
-    L = make_kd_tree([[1/p for i in range(0, p -1)]],p-1)
+    Obtain an optimal solution set by the dual variant of Benson's Outer Approximation Algorithm presented in Bökler et al. [1]_.
 
-    while len(vertices) > 0: 
-        next_vertex = vertices.pop()
+    It is assumed that the image set of the multiobjective optimization problem is contained in the positive orthant. If the weighted sum
+    solver returns a solution that is optimal for the lexicographic variant lexmin (w^T f(x), f_1(x), ..., f_p(x)),
+    the algorithm returns extreme supported nondominated images only.
 
-        if next_vertex[-1] < TOL and problem.type == "min":
-            continue
-        if next_vertex[-1] > v_max - TOL and problem.type == "max":
-            continue
-        
-        # correct vertex
-        for i in range(len(next_vertex)-1):
-            if next_vertex[i] < 0:
-                next_vertex[i] = 0
-            elif next_vertex[i] > 1:
-                next_vertex[i] = 1
+    In addition to the outer approximation, an inner approximation is given by the bounds on the optimal values of
+    all weighted sums solved so far. The weighted sum is solved at a vertex only if the two differ there by more than
+    ``target`` allows. This requires one small linear program per vertex, but fewer weighted sums.
 
-        if _already_checked(next_vertex, L, p * TOL):
-            continue
+    Parameters
+    ----------
+    problem : Problem
+        Multiobjective optimization problem with a solver for ``WeightedSum``.
+    target : Guarantee, optional
+        Quality of the returned set at which the search stops, e.g. ``Guarantee.additive(5)`` or
+        ``Guarantee.multiplicative(1.05)``. The additive error refers to every objective. Default: exact.
+        The error of the returned set is at most the larger one of the target and the error of the solver.
 
-        # check distance to inner approximation
-        distance = last_coordinate_in_hull(inner_approximation.points[inner_approximation.vertices] ,  np.array(next_vertex))
-        
-        if distance is not None and abs(distance - next_vertex[-1]) < TOL:
-            # inner and outer approximation coincide at this vertex
-            continue
 
-        # solve weighted sum and update outer and inner approximation
-        # last weight; clip to zero to avoid negative weights due to rounding
-        last_entry = 1 - sum(i for i in next_vertex[:-1])
-        if last_entry < TOL:
-            last_entry = 0
-        obj_values = solve(problem, WeightedSum(next_vertex[:-1] + [last_entry])).image
+    Returns
+    -------
+    ConvexApproximationSet
+        Set of images (with solutions). For an exact solver and the default target, it is an optimal image set for the
+        weighted sum scalarization. In particular, it contains all extreme supported nondominated images. In general, it is
+        a convex approximation set; its methods ``additive_error()`` and ``multiplicative_factor()`` return its
+        quality. An InexactSolverWarning is issued if the solver yields no bounds. The set is empty if no image was found.
 
-        add_point(L,next_vertex[:-1],p-1)
 
-        supported_images.add(obj_values)
-
-        if abs( sum( obj_values[i] *next_vertex[i] for i in range(len(obj_values)-1)) + (1 - sum(j for j in next_vertex[:-1])) * obj_values[-1] - next_vertex[-1]) < TOL:
-            continue
-        
-        # build halfspace and add it to outer_approximation
-        outer_approximation.add_halfspaces(np.array([image_halfspace(problem, obj_values)]))
-        vertices = outer_approximation.intersections.tolist()
-
-        # update inner_approximation
-        inner_approximation.add_points(   [[ i for i in next_vertex[:-1]] + [  sum(next_vertex[i]*obj_values[i] for i in range(len(obj_values)-1)) + (1 - sum(i for i in next_vertex[:-1]))*obj_values[-1]   ] ])
-
-    outer_approximation.close()
-    inner_approximation.close()
-    return supported_images
+    References
+    ----------
+    .. [1] F. Bökler and P. Mutzel. "Output-sensitive algorithms for enumerating the extreme nondominated points of multiobjective combinatorial optimization problems." In: Algorithms - ESA 2015, pp 288-299, 2015.
+    """
+    check_solver(problem, WeightedSum)
+    result = _outer_approximation(problem, target, check_before_solving=True)
+    warn_missing_bounds(result, problem, WeightedSum, "dual_outer_approximation_double_description")
+    return result

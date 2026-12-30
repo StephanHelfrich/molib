@@ -3,7 +3,7 @@ import numpy as np
 
 from molib.core.image import Image
 from molib.core.problem import Problem
-from molib.core.solve import implements
+from molib.core.solve import ScalarizationResult, implements
 from molib.scalarizations import (AugmentedWeightedTchebycheff, ElasticConstraint, EpsilonConstraint, Gap,
                                    HybridWeightedSum,
                                    ModifiedWeightedTchebycheff, PascolettiSerafini, WeightedPNorm, WeightedSum,
@@ -62,7 +62,12 @@ class _EnumeratedProblem(Problem):
 
     @implements(Gap)
     def _solve_gap(self, s: Gap):
-        return self._best_image(s)
+        # the image is optimal, which the guarantee of a gap solver does not state
+        image = self._best_image(s)
+        if image is None:
+            return None
+        value = float(s.value(image, self.type)[0])
+        return ScalarizationResult(image, value=value, lower=value, upper=value)
 
 
 class ImageSet(_EnumeratedProblem):

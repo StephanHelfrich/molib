@@ -42,7 +42,7 @@ class BoundedSolverProblem(Problem):
         values = self.Y @ s.weights
         i = int(np.argsort(values)[1])          # second best image, bound = optimal value
         return ScalarizationResult(image=Image(self.Y[i]), status="time_limit",
-                                   dual_bound=float(values.min()), guarantee=Guarantee.none())
+                                   lower=float(values.min()))
 
 
 # --------------------------------------------------------------------------- dispatch
@@ -76,7 +76,7 @@ def test_solve_matches_brute_force(sense, scalarization):
     feasible = scalarization.feasible(Y, sense)
     values = scalarization.value(Y[feasible], sense)
     best = values.min() if scalarization.direction(sense) == "min" else values.max()
-    assert result.found and result.status == "solved" and result.guarantee == EXACT
+    assert result.found and result.status == "solved" and result.lower == result.upper == result.value
     assert np.isclose(result.value, best)
     assert np.array_equal(Y[result.image.solutions[0]], np.asarray(result.image))
     assert result.direction == scalarization.direction(sense)
@@ -87,6 +87,9 @@ def test_infeasible_epsilon_constraint():
     Y = random_images(20, 2, seed=2)
     result = solve(ImageSetExact(Y), EpsilonConstraint(0, [np.inf, 0]))
     assert not result.found and result.status == "infeasible" and result.value is None
+    assert result.lower == result.upper == np.inf and result.additive_error is None
+    result = solve(ImageSetExact(Y, "max"), EpsilonConstraint(0, [-np.inf, 1000]))
+    assert not result.found and result.lower == result.upper == -np.inf
 
 
 def test_guarantee_from_attribute_and_missing_solvers():
@@ -117,7 +120,7 @@ def test_wrong_dimension_and_type():
         solve(problem, [1, 1])
 
 
-def test_result_of_solver_with_dual_bound():
+def test_result_of_solver_with_bound():
     Y = random_images(20, 2, seed=4)
     problem = BoundedSolverProblem(Y)
     info = solver_info(problem, WeightedSum([1, 1]))
@@ -126,8 +129,49 @@ def test_result_of_solver_with_dual_bound():
     result = solve(problem, WeightedSum([1, 1]))
     values = np.sort(Y @ np.ones(2))
     assert result.status == "time_limit"
-    assert result.guarantee == Guarantee.none()          # set by the solver, not overwritten
-    assert np.isclose(result.realized_factor, values[1] / values[0])
+    assert result.lower == result.bound == values[0]     # set by the solver, not derived from its guarantee
+    assert result.upper == result.value == values[1]
+    assert np.isclose(result.multiplicative_factor, values[1] / values[0])
+    assert np.isclose(result.additive_error, values[1] - values[0])
+
+
+@pytest.mark.parametrize("guarantee, bounds_min, bounds_max", [
+    (EXACT, (12, 12), (12, 12)), (Guarantee.multiplicative(1.5), (8, 12), (12, 18)),
+    (Guarantee.additive(2), (10, 12), (12, 14)), (Guarantee.none(), (-np.inf, 12), (12, np.inf))])
+def test_bounds_from_guarantee(guarantee, bounds_min, bounds_max):
+    class OneImage(Problem):
+        @implements(WeightedSum, guarantee=guarantee)
+        def _solve_weighted_sum(self, s):
+            return Image([4, 8])
+
+        @implements(Gap, guarantee=Guarantee.multiplicative(2))
+        def _solve_gap(self, s):
+            return Image([4, 8])
+
+    for sense, bounds in (("min", bounds_min), ("max", bounds_max)):
+        result = solve(OneImage(sense, 2), WeightedSum([1, 1]))
+        assert np.allclose((result.lower, result.upper), bounds)
+    # an image within the factor of a gap solver yields a bound only if it satisfies the bounds b
+    result = solve(OneImage("min", 2), Gap([4, 8]))
+    assert (result.lower, result.upper) == (0, 1)
+    result = solve(OneImage("min", 2), Gap([3, 8]))
+    assert (result.lower, result.upper) == (0, np.inf)
+
+
+def test_no_image_and_negative_values():
+    class TimeLimit(Problem):
+        @implements(WeightedSum)
+        def _solve_weighted_sum(self, s):
+            return ScalarizationResult(image=None, status="time_limit", lower=3)
+
+        @implements(EpsilonConstraint, guarantee=Guarantee.multiplicative(2))
+        def _solve_epsilon_constraint(self, s):
+            return Image([-4, 8])
+
+    result = solve(TimeLimit("min", 2), WeightedSum([1, 1]))
+    assert not result.found and (result.lower, result.upper) == (3, np.inf) and result.multiplicative_factor is None
+    result = solve(TimeLimit("min", 2), EpsilonConstraint(0, [np.inf, 9]))
+    assert (result.lower, result.upper) == (-np.inf, -4)            # factors require nonnegative values
 
 
 def test_subclass_overrides_registered_solver():
@@ -157,28 +201,38 @@ def test_record_solves_counts_calls_of_algorithms():
     assert outer.nr_calls == sum(counts.values())
 
 
-# --------------------------------------------------------------------------- inexact solvers
+# --------------------------------------------------------------------------- solvers without bounds
 @pytest.mark.parametrize("algorithm", [dichotomic_search, dual_outer_approximation,
                                        dual_outer_approximation_double_description])
-def test_exact_algorithms_warn_for_inexact_solvers(algorithm):
+def test_exact_algorithms_warn_for_solvers_without_bounds(algorithm):
+    class Heuristic(ApproximateProblem):
+        @implements(WeightedSum, guarantee=Guarantee.none())
+        def _solve_weighted_sum(self, s):
+            return super()._solve_weighted_sum(s)
+
     Y = random_images(30, 2, seed=0)
     with pytest.warns(InexactSolverWarning, match=algorithm.__name__) as caught:
-        assert algorithm(ApproximateProblem(Y, quality=1.5))
+        result = algorithm(Heuristic(Y))
+    assert result and result.multiplicative_factor() == np.inf
+    # the outer approximation assumes positive images, which bounds the additive error
+    assert np.isinf(result.additive_error()) == (algorithm is dichotomic_search)
     assert len(caught) == 1 and caught[0].filename == __file__      # points to the caller
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         algorithm(ImageSetExact(Y))
+        algorithm(ApproximateProblem(Y, quality=1.5))               # the bounds follow from the guarantee
 
 
-def test_generic_upper_bound_warns_for_inexact_solver():
+def test_generic_upper_bound_warns_for_solver_without_bounds():
     class InexactTchebycheff(ImageSetExact):
         @implements(WeightedTchebycheff, guarantee=Guarantee.none())
         def _solve_weighted_tchebycheff(self, s):
             return super()._solve_weighted_tchebycheff(s)
 
     Y = random_images(30, 2, seed=0)
-    with pytest.warns(InexactSolverWarning, match="generic_upper_bound"):
+    with pytest.warns(InexactSolverWarning, match="generic_upper_bound") as caught:
         generic_upper_bound(InexactTchebycheff(Y))
+    assert len(caught) == 1 and caught[0].filename == __file__
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         generic_upper_bound(ImageSetExact(Y))

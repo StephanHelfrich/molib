@@ -20,7 +20,7 @@ additional attribute `solutions`.
 | {class}`~molib.problems.image_set.ImageSet` | min or max | as above, but a random image within the factor `solution_quality_weighted_sum` for the weighted sum | multiplicative (default 2) |
 | {class}`~molib.problems.knapsack.KnapsackExact` | max | weighted sum (dynamic programming) | exact |
 | {class}`~molib.problems.knapsack.KnapsackGreedy` | max | weighted sum (greedy) | multiplicative(2) |
-| {class}`~molib.problems.milp.MILP` | min or max | all scalarizations of molib (HiGHS) | exact |
+| {class}`~molib.problems.milp.MILP` | min or max | all scalarizations of molib (HiGHS) | exact, or according to `mip_rel_gap` |
 | `TravelingSalesman*` | min | weighted sum (double tree, Christofides, ...) | depends on the class |
 
 The image set problems are mainly intended for experiments and tests: they solve every
@@ -57,5 +57,21 @@ $10^{-7}$ with a cutting plane method, so one call of `solve` can require severa
 
 If `LB` and `UB` are not given, they are computed when they are needed. The approximation algorithms
 and the outer approximation methods require positive images. With continuous variables, the
-nondominated set is infinite in general; then use `generic_upper_bound` only with positive
+nondominated set is infinite in general; then use `generic_upper_bound` only with a `target` or positive
 `approximation_thresholds`.
+
+Large programs can be solved with a relative gap or a time limit for every single program. The results contain the
+dual bounds of HiGHS, so the error of the returned set is still known:
+
+```python
+from molib.core import Guarantee
+
+problem = MILP(C, constraints, bounds, integrality=1, mip_rel_gap=0.01)
+images = generic_upper_bound(problem, target=Guarantee.additive(5))
+images.additive_error()
+```
+
+With a time limit, the solvers have no guarantee in advance, so the approximation algorithms cannot be used.
+
+`KnapsackGreedy` returns the value of the linear relaxation as upper bound, and the heuristics for the traveling
+salesman problem return a lower bound based on the minimum spanning tree.

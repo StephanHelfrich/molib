@@ -1,5 +1,5 @@
 """Symmetric metric traveling salesman problem with approximate weighted sum algorithms."""
-from molib.core import Guarantee, Image, Problem, implements
+from molib.core import Guarantee, Image, Problem, ScalarizationResult, implements
 from molib.scalarizations import WeightedSum
 import numpy as np
 import itertools
@@ -30,6 +30,16 @@ def _minimum_spanning_tree(A: np.ndarray) -> list:
     return tree
 
 
+def _tour_lower_bound(A: np.ndarray, tree: list) -> float:
+    """Lower bound on the costs of all tours, given a minimum spanning tree for the cost matrix A.
+
+    A tour without its most expensive edge is a spanning tree, and this edge costs at least the n-th
+    part of the tour. Hence, a tour costs at least n / (n - 1) times the minimum spanning tree.
+    """
+    n = len(A)
+    return float(sum(A[edge] for edge in tree)) * n / (n - 1)
+
+
 class TravelingSalesman(Problem):
     def __init__(self, C: np.ndarray):
         '''
@@ -44,13 +54,14 @@ class TravelingSalesman(Problem):
 
 class TravelingSalesmanDoubleTree(TravelingSalesman):
     @implements(WeightedSum, guarantee=Guarantee.multiplicative(2))
-    def _solve_weighted_sum(self, s: WeightedSum) -> Image:
+    def _solve_weighted_sum(self, s: WeightedSum) -> ScalarizationResult:
         weights = s.weights
 
         A = np.matmul(self.C, weights)
 
         # minimum spanning tree
         T = _minimum_spanning_tree(A)
+        lower = _tour_lower_bound(A, T)
 
         # adjacency lists of the tree
         adjacency = defaultdict(list)
@@ -78,19 +89,19 @@ class TravelingSalesmanDoubleTree(TravelingSalesman):
         image = image + self.C[T[-1],0,:]
         T.append(0)
 
-        image = Image(image, solution = T)
-        return image
+        return ScalarizationResult(Image(image, solution = T), lower=lower)
 
 
 class TravelingSalesmanRefinedDoubleTree(TravelingSalesman):
     @implements(WeightedSum, guarantee=Guarantee.multiplicative(2))
-    def _solve_weighted_sum(self, s: WeightedSum) -> Image:
+    def _solve_weighted_sum(self, s: WeightedSum) -> ScalarizationResult:
         weights = s.weights
 
         A = np.matmul(self.C, weights)
 
         # minimum spanning tree
         T = _minimum_spanning_tree(A)
+        lower = _tour_lower_bound(A, T)
 
         # adjacency lists of the tree
         adjacency = defaultdict(list)
@@ -123,8 +134,7 @@ class TravelingSalesmanRefinedDoubleTree(TravelingSalesman):
         image = image + self.C[T[-1],0,:]
         T.append(0)
 
-        image = Image(image, solution = T)
-        return image
+        return ScalarizationResult(Image(image, solution = T), lower=lower)
 
 
 class TravelingSalesmanChristofides(TravelingSalesman):
@@ -139,7 +149,7 @@ class TravelingSalesmanChristofides(TravelingSalesman):
 
 
     @implements(WeightedSum, guarantee=Guarantee.multiplicative(1.5))
-    def _solve_weighted_sum(self, s: WeightedSum) -> Image:
+    def _solve_weighted_sum(self, s: WeightedSum) -> ScalarizationResult:
         weights = s.weights
         for i,j in self.G.edges:
             self.G[i][j]['weight'] = np.matmul(self.G[i][j]['costs'],weights)
@@ -152,8 +162,10 @@ class TravelingSalesmanChristofides(TravelingSalesman):
             for dim in range(self.nr_obj):
                 image[dim] += self.C[tour[i],tour[i+1],dim]
 
-        image = Image(image, solution = tour)
-        return image
+        # the better one of the bounds given by the minimum spanning tree and by the factor 1.5
+        A = np.matmul(self.C, weights)
+        lower = max(_tour_lower_bound(A, _minimum_spanning_tree(A)), float(np.dot(image, weights)) / 1.5)
+        return ScalarizationResult(Image(image, solution = tour), lower=lower)
 
 class TravelingSalesmanSpanningTree(TravelingSalesman):
     """Minimum spanning trees instead of tours; its images are lower bounds for the images of tours."""

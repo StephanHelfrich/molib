@@ -11,16 +11,16 @@ whose image is component-wise at least as good up to a multiplicative factor.
 For further information, see 
 Herzel, Ruzika, Thielen. "Approximation Methods for Multiobjective Optimization Problems: A Survey"
 """
-from typing import Set
 import itertools
 import math
 
-from molib.core.image import Image
+from molib.core.approximation_set import ParetoApproximationSet
+from molib.core.guarantees import Guarantee
 from molib.core.problem import Problem
 from molib.core.solve import multiplicative_factor, solve
 from molib.scalarizations import Gap
 
-def papadimitriou_yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
+def papadimitriou_yannakakis(problem: Problem, epsilon: float) -> ParetoApproximationSet:
     """General Approximation Algorithm of Papadimitriou and Yannakakis
 
     Obtain a multiobjective approximation set by the General Approximation Algorithm of Papadimitriou and Yannakakis presented in [1]_.
@@ -37,8 +37,10 @@ def papadimitriou_yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
 
     Returns
     -------
-    Set[Image]
+    ParetoApproximationSet
         Set of images (with solutions) that constitutes a multiobjective '(1 + epsilon) * alpha'-approximation set.
+        Its method ``multiplicative_factor()`` returns this factor or a smaller one that follows from the
+        boxes without images, and ``additive_error()`` returns the corresponding additive error.
 
     Notes
     -----
@@ -60,7 +62,7 @@ def papadimitriou_yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
        Proceedings of the 41st Annual IEEE Symposium on the Foundations of Computer Science (FOCS), IEEE, 2000, 86-92
     """
 
-    multiplicative_factor(problem, Gap)     # raises an error if there is no suitable solver
+    alpha = multiplicative_factor(problem, Gap)     # raises an error if there is no suitable solver
     LB, UB = problem.get_positive_bounds()
     K = int(math.ceil(math.log(UB / LB, 1 + epsilon)))
 
@@ -69,11 +71,17 @@ def papadimitriou_yannakakis(problem: Problem, epsilon: float) -> Set[Image]:
     grid = [(1 + epsilon)**k * LB for k in range(K + 1)]
     grid[-1] = max(grid[-1], UB)
 
-    approximation_set = set()
+    LB_vector, UB_vector = problem.get_bounds()
+    approximation_set = ParetoApproximationSet(sense=problem.type, guarantee=Guarantee.from_factor((1 + epsilon) * alpha),
+                                               LB=LB_vector, UB=UB_vector)
 
     for bounds in itertools.product(grid, repeat = problem.nr_obj):
-        image = solve(problem, Gap(bounds)).image
-        if image is not None:
-            approximation_set.add(image)
+        gap = Gap(bounds)
+        solved = solve(problem, gap)
+        if solved.found:
+            approximation_set.add(solved.image)
+        # boxes without images; if the gap problem is infeasible, the box includes its boundary
+        corner = gap.excluded_corner(None, None, solved.bound, problem.type)
+        approximation_set.exclude(corner, closed=solved.status == "infeasible")
 
     return approximation_set

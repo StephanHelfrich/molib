@@ -1,4 +1,6 @@
 """Gap problem of Papadimitriou and Yannakakis."""
+import math
+
 import numpy as np
 
 from .base import Scalarization, _as_vector, _check_length, _check_sense
@@ -45,6 +47,18 @@ class Gap(Scalarization):
         _check_sense(sense)
         Y = np.atleast_2d(np.asarray(Y, dtype=float))
         return np.all(Y <= self.bounds if sense == "min" else Y >= self.bounds, axis=1)
+
+    def optimal_value_bounds(self, value: float, guarantee, direction: str):
+        """An image with y_i <= b_i for all i has a value of at most 1 (minimization). A solver of the gap
+        problem does not have to return the best image, so its guarantee yields no further bound, and an image
+        that violates the bounds b shows nothing about the optimal value."""
+        if direction == "min":
+            return 0.0, value if value <= 1 else math.inf
+        return value if value >= 1 else -math.inf, math.inf
+
+    def excluded_corner(self, corner, reference_point, bound: float, sense: str) -> np.ndarray:
+        """The multiple of b that corresponds to the bound; ``corner`` and ``reference_point`` are not used."""
+        return self.bounds * (min(bound, 1.0) if sense == "min" else max(bound, 1.0))
 
     def validate(self, nr_obj: int) -> None:
         _check_length(self.bounds, nr_obj, "bounds")

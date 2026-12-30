@@ -27,3 +27,12 @@ def test_satisfies():
     assert not Guarantee.multiplicative(1.5).satisfies(EXACT)
     assert not NO_GUARANTEE.satisfies(Guarantee.multiplicative(100))
     assert NO_GUARANTEE.satisfies(NO_GUARANTEE)
+
+
+def test_from_mip_gap():
+    # the gap |VAL - BOUND| / |VAL| is relative to VAL: VAL = 10, BOUND = 8 or 12
+    assert math.isclose(Guarantee.from_mip_gap(0.2, "min").factor, 10 / 8)
+    assert math.isclose(Guarantee.from_mip_gap(0.2, "max").factor, 12 / 10)
+    assert Guarantee.from_mip_gap(0) == EXACT and Guarantee.from_mip_gap(1) == NO_GUARANTEE
+    with pytest.raises(ValueError):
+        Guarantee.from_mip_gap(-0.1)

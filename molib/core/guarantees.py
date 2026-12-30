@@ -16,6 +16,10 @@ image, both in the optimization direction of the scalarization. Then
 
 Multiplicative guarantees are defined in the original optimization direction. They are not
 invariant under negation of the objectives.
+
+A guarantee is a promise that holds before the scalarization is solved. What was achieved by a particular
+call follows from the bounds ``lower`` and ``upper`` of the ``ScalarizationResult``. Guarantees also serve as
+targets of algorithms, e.g. ``dichotomic_search(problem, target=Guarantee.additive(5))``.
 """
 from dataclasses import dataclass
 import math
@@ -70,6 +74,23 @@ class Guarantee:
         if math.isinf(alpha):
             return cls.none()
         return cls.multiplicative(alpha)
+
+    @classmethod
+    def from_mip_gap(cls, gap: float, direction: str = "min") -> "Guarantee":
+        """Guarantee of a MIP solver that stops at the relative gap ``|VAL - BOUND| / |VAL| <= gap``.
+
+        This is the definition of HiGHS and Gurobi. The gap is relative to VAL and not to the bound, so
+        the factor is 1 / (1 - gap) for minimization and 1 + gap for maximization. The optimal
+        value has to be nonnegative. An absolute gap delta corresponds to ``Guarantee.additive(delta)``.
+        """
+        gap = float(gap)
+        if not gap >= 0:
+            raise ValueError(f"the gap must be nonnegative, got {gap}")
+        if direction not in ("min", "max"):
+            raise ValueError(f"direction must be 'min' or 'max', got {direction!r}")
+        if direction == "max":
+            return cls.from_factor(1.0 + gap)
+        return cls.from_factor(1.0 / (1.0 - gap)) if gap < 1 else cls.none()
 
     # ------------------------------------------------------------------ queries
     @property

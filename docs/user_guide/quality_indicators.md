@@ -25,5 +25,12 @@ The **epsilon indicator**
 {func}`~molib.core.quality_indicators.eps_indicator.get_epsilon_indicator` measures the
 (non-convex) multiplicative approximation quality with respect to all nondominated images.
 
-All indicators assume positive images. The linear programs are solved with
+Both have an additive counterpart, {func}`~molib.core.quality_indicators.additive_eps_indicator.get_additive_epsilon_indicator`
+and {func}`~molib.core.quality_indicators.additive_eps_indicator.get_additive_epsilon_convex_indicator`, which
+measures the smallest $\delta \ge 0$ with $z \le y + \delta$ instead of $z \le \alpha y$.
+
+The indicators compare with a reference set. The error that follows from the bounds of the solvers and needs no
+reference set is available as a method of the returned sets, see {doc}`algorithms`.
+
+All multiplicative indicators assume positive images. The linear programs are solved with
 {func}`scipy.optimize.linprog` (HiGHS).
