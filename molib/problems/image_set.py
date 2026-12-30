@@ -4,12 +4,15 @@ import numpy as np
 from molib.core.image import Image
 from molib.core.problem import Problem
 from molib.core.solve import implements
-from molib.scalarizations import EpsilonConstraint, Gap, WeightedSum, WeightedTchebycheff
+from molib.scalarizations import (AugmentedWeightedTchebycheff, ElasticConstraint, EpsilonConstraint, Gap,
+                                   HybridWeightedSum,
+                                   ModifiedWeightedTchebycheff, PascolettiSerafini, WeightedPNorm, WeightedSum,
+                                   WeightedTchebycheff)
 
 
 class _EnumeratedProblem(Problem):
-    """Problem given by the rows of Y, with exact solvers by enumeration for the weighted Tchebycheff
-    scalarization, the epsilon-constraint scalarization and the gap problem.
+    """Problem given by the rows of Y, with exact solvers by enumeration for all scalarizations of
+    molib except the weighted sum.
 
     Ties are broken lexicographically, so the returned images are nondominated. The solution of an
     image is its row index.
@@ -27,6 +30,30 @@ class _EnumeratedProblem(Problem):
 
     @implements(WeightedTchebycheff)
     def _solve_weighted_tchebycheff(self, s: WeightedTchebycheff) -> Image:
+        return self._best_image(s)
+
+    @implements(AugmentedWeightedTchebycheff)
+    def _solve_augmented_weighted_tchebycheff(self, s: AugmentedWeightedTchebycheff) -> Image:
+        return self._best_image(s)
+
+    @implements(ModifiedWeightedTchebycheff)
+    def _solve_modified_weighted_tchebycheff(self, s: ModifiedWeightedTchebycheff) -> Image:
+        return self._best_image(s)
+
+    @implements(WeightedPNorm)
+    def _solve_weighted_p_norm(self, s: WeightedPNorm) -> Image:
+        return self._best_image(s)
+
+    @implements(PascolettiSerafini)
+    def _solve_pascoletti_serafini(self, s: PascolettiSerafini):
+        return self._best_image(s)
+
+    @implements(HybridWeightedSum)
+    def _solve_hybrid_weighted_sum(self, s: HybridWeightedSum):
+        return self._best_image(s)
+
+    @implements(ElasticConstraint)
+    def _solve_elastic_constraint(self, s: ElasticConstraint) -> Image:
         return self._best_image(s)
 
     @implements(EpsilonConstraint)

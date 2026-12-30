@@ -1,7 +1,7 @@
 """(Augmented) weighted Tchebycheff scalarization."""
 import numpy as np
 
-from .base import Scalarization, _as_vector, _check_length, _check_sense
+from .base import Scalarization, _as_vector, _check_length, _check_sense, _deviations
 
 __all__ = ["WeightedTchebycheff"]
 
@@ -14,7 +14,8 @@ class WeightedTchebycheff(Scalarization):
         min_x  max_i w_i (f_i(x) - r_i)  +  augmentation * \sum_i w_i (f_i(x) - r_i).
 
     For a maximization problem with reference point r above all images, f_i(x) - r_i is replaced
-    by r_i - f_i(x). With augmentation > 0, every optimal solution is properly efficient.
+    by r_i - f_i(x). With augmentation > 0, every optimal solution is properly efficient,
+    and the scalarization is the one of ``ModifiedAugmentedWeightedTchebycheff``.
 
     Parameters
     ----------
@@ -56,9 +57,7 @@ class WeightedTchebycheff(Scalarization):
 
     def deviations(self, Y, sense: str) -> np.ndarray:
         """f(x) - r for minimization and r - f(x) for maximization (row-wise)."""
-        _check_sense(sense)
-        Y = np.atleast_2d(np.asarray(Y, dtype=float))
-        return Y - self.reference_point if sense == "min" else self.reference_point - Y
+        return _deviations(Y, self.reference_point, sense)
 
     def value(self, Y, sense: str) -> np.ndarray:
         D = self.deviations(Y, sense)
@@ -68,5 +67,5 @@ class WeightedTchebycheff(Scalarization):
         _check_length(self.weights, nr_obj, "weights")
 
     def __repr__(self):
-        return (f"WeightedTchebycheff(weights={self.weights.tolist()}, "
+        return (f"{type(self).__name__}(weights={self.weights.tolist()}, "
                 f"reference_point={self.reference_point.tolist()}, augmentation={self.augmentation:g})")

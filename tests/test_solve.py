@@ -9,6 +9,7 @@ from molib.core import (EXACT, Guarantee, GuaranteeNotSatisfiedError, Image, Ine
                         ScalarizationResult, UnsupportedScalarizationError, available_solvers, implements, record_solves, solve,
                         solver_info)
 from molib.problems.image_set import ImageSet, ImageSetExact
+from molib import scalarizations
 from molib.scalarizations import EpsilonConstraint, Gap, WeightedSum, WeightedTchebycheff
 
 from helpers import random_images
@@ -50,7 +51,8 @@ def test_registered_solvers_of_image_sets():
     for problem, ws_guarantee in ((ImageSet(Y, solution_quality_weighted_sum=2), Guarantee.multiplicative(2)),
                                   (ImageSetExact(Y), EXACT)):
         infos = {info.scalarization: info for info in available_solvers(problem)}
-        assert set(infos) == {WeightedSum, WeightedTchebycheff, EpsilonConstraint, Gap}
+        assert all(solver_info(problem, getattr(scalarizations, name)) for name in scalarizations.__all__
+                   if name != "Scalarization")
         assert infos[WeightedSum].guarantee == ws_guarantee
         assert infos[WeightedTchebycheff].guarantee == EXACT
 
