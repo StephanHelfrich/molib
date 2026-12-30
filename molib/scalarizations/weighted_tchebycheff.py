@@ -14,7 +14,8 @@ class WeightedTchebycheff(Scalarization):
         min_x  max_i w_i (f_i(x) - r_i)  +  augmentation * \sum_i w_i (f_i(x) - r_i).
 
     For a maximization problem with reference point r above all images, f_i(x) - r_i is replaced
-    by r_i - f_i(x). With augmentation > 0, every optimal solution is properly efficient.
+    by r_i - f_i(x). With augmentation > 0, every optimal solution is properly efficient,
+    and the scalarization is the one of ``ModifiedAugmentedWeightedTchebycheff``.
 
     Parameters
     ----------
@@ -66,5 +67,5 @@ class WeightedTchebycheff(Scalarization):
         _check_length(self.weights, nr_obj, "weights")
 
     def __repr__(self):
-        return (f"WeightedTchebycheff(weights={self.weights.tolist()}, "
+        return (f"{type(self).__name__}(weights={self.weights.tolist()}, "
                 f"reference_point={self.reference_point.tolist()}, augmentation={self.augmentation:g})")

@@ -12,11 +12,13 @@ from .elastic_constraint import ElasticConstraint
 from .epsilon_constraint import EpsilonConstraint
 from .gap import Gap
 from .hybrid_weighted_sum import HybridWeightedSum
+from .modified_augmented_weighted_tchebycheff import ModifiedAugmentedWeightedTchebycheff
 from .modified_weighted_tchebycheff import ModifiedWeightedTchebycheff
 from .pascoletti_serafini import PascolettiSerafini
 from .weighted_p_norm import WeightedPNorm
 from .weighted_sum import WeightedSum
 from .weighted_tchebycheff import WeightedTchebycheff
 
-__all__ = ["ElasticConstraint", "EpsilonConstraint", "Gap", "HybridWeightedSum", "ModifiedWeightedTchebycheff",
+__all__ = ["ElasticConstraint", "EpsilonConstraint", "Gap", "HybridWeightedSum",
+           "ModifiedAugmentedWeightedTchebycheff", "ModifiedWeightedTchebycheff",
            "PascolettiSerafini", "Scalarization", "WeightedPNorm", "WeightedSum", "WeightedTchebycheff"]

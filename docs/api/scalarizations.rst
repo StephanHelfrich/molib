@@ -33,3 +33,6 @@ Scalarizations
 
 .. autoclass:: molib.scalarizations.WeightedPNorm
    :members:
+
+.. autoclass:: molib.scalarizations.ModifiedAugmentedWeightedTchebycheff
+   :members:

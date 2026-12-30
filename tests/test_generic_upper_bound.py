@@ -6,8 +6,8 @@ from molib.algorithms.exact_methods import generic_upper_bound
 from molib.core import Problem, UnsupportedScalarizationError, implements, record_solves
 from molib.problems.image_set import ImageSetExact
 from molib.problems.milp import MILP
-from molib.scalarizations import (EpsilonConstraint, HybridWeightedSum, ModifiedWeightedTchebycheff, PascolettiSerafini,
-                                  Scalarization, WeightedPNorm, WeightedSum, WeightedTchebycheff)
+from molib.scalarizations import (EpsilonConstraint, HybridWeightedSum, ModifiedAugmentedWeightedTchebycheff,
+                                  ModifiedWeightedTchebycheff, PascolettiSerafini, Scalarization, WeightedPNorm, WeightedSum, WeightedTchebycheff)
 
 from helpers import as_tuples, nondominated_set, random_images
 
@@ -90,7 +90,7 @@ def test_epsilon_constraint_with_milp(sense):
 
 
 SEARCH_ZONE_VARIANTS = pytest.mark.parametrize(
-    "scalarization", [HybridWeightedSum, ModifiedWeightedTchebycheff, PascolettiSerafini])
+    "scalarization", [HybridWeightedSum, ModifiedAugmentedWeightedTchebycheff, ModifiedWeightedTchebycheff, PascolettiSerafini])
 
 
 @SEARCH_ZONE_VARIANTS
@@ -141,7 +141,7 @@ def test_default_depends_on_available_solvers(images_3d):
 @pytest.mark.parametrize("sense", ["min", "max"])
 def test_custom_variant(images_3d, sense):
     class ModifiedTchebycheff(Scalarization):
-        """Modified augmented weighted Tchebycheff: max_i w_i (d_i + rho * sum_j d_j)."""
+        """Modified weighted Tchebycheff: max_i w_i (d_i + rho * sum_j d_j)."""
 
         def __init__(self, weights, reference_point, rho):
             self.weights, self.reference_point, self.rho = weights, reference_point, rho

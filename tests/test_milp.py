@@ -15,6 +15,7 @@ from molib.problems import knapsack as kp
 from molib.problems.image_set import ImageSetExact
 from molib.problems.milp import MILP
 from molib.scalarizations import (ElasticConstraint, EpsilonConstraint, Gap, HybridWeightedSum,
+                                   ModifiedAugmentedWeightedTchebycheff,
                                    ModifiedWeightedTchebycheff, PascolettiSerafini, WeightedPNorm, WeightedSum,
                                    WeightedTchebycheff)
 
@@ -56,6 +57,7 @@ def test_solvers_match_enumeration(sense, p):
     scalarizations = [WeightedSum(np.arange(1, p + 1)), WeightedSum(np.eye(p)[0]),
                       WeightedTchebycheff(np.arange(1, p + 1), ideal), WeightedTchebycheff(np.ones(p), ideal, 1e-6),
                       EpsilonConstraint(0, middle), EpsilonConstraint(1, unreachable), Gap(middle), Gap(unreachable),
+                      ModifiedAugmentedWeightedTchebycheff(np.arange(1, p + 1), ideal, 0.01),
                       ModifiedWeightedTchebycheff(np.arange(1, p + 1), ideal, 0.01),
                       *(WeightedPNorm(np.arange(1, p + 1), ideal, q) for q in (1, 1.5, 2, 10, 100, np.inf)),
                       WeightedPNorm(np.eye(p)[0], ideal, 2),
